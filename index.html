@@ -900,14 +900,16 @@ footer{padding:20px 16px 30px;text-align:center}
           await saveLogToCloud(it, 'out', outTotal, before, Math.max(0, before - outTotal), note, '');
         }
         //打印和流水
-           /* ============ 出入库流水记录 ============ */
-  let logFilter = 'all'; // all | in | out
+          /* ============ 出入库流水记录 ============ */
+  let logFilter = 'all';
   let logKeyword = '';
 
-  $('btnLogs').addEventListener('click', renderLogs);
+  // 1. 绑定底部按钮（上一版漏了这句）
+  document.getElementById('btnLogs').addEventListener('click', renderLogs);
 
+  // 2. 渲染流水面板
   function renderLogs() {
-    // 1. 过滤数据
+    // 过滤数据
     let arr = logs.slice(); 
     if (logFilter !== 'all') arr = arr.filter(l => l.type === logFilter);
     if (logKeyword) {
@@ -915,7 +917,7 @@ footer{padding:20px 16px 30px;text-align:center}
       arr = arr.filter(l => (l.name + ' ' + (l.note||'') + ' ' + (l.locPath||'')).toLowerCase().includes(q));
     }
 
-    // 2. 生成列表 HTML
+    // 生成列表 HTML
     let body;
     if (!arr.length) {
       body = `<div class="log-empty">${logs.length ? '当前筛选下没有记录' : '还没有出入库记录<br>在物品卡片上点「入库」或「出库」即可登记'}</div>`;
@@ -933,7 +935,7 @@ footer{padding:20px 16px 30px;text-align:center}
       }).join('')}</div>`;
     }
 
-    // 3. 构建面板
+    // 构建弹层面板
     const html = `<h2>出入库流水</h2>
       <div class="log-filter">
         <button type="button" data-lf="all" class="${logFilter === 'all' ? 'on' : ''}">全部</button>
@@ -947,8 +949,8 @@ footer{padding:20px 16px 30px;text-align:center}
         <button type="button" class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">关闭</button>
       </div>`;
 
+    // 绑定弹层内的事件
     openSheet(html, () => {
-      // 绑定筛选按钮
       sheetEl.querySelectorAll('[data-lf]').forEach(b => {
         b.addEventListener('click', () => {
           logFilter = b.dataset.lf;
@@ -956,8 +958,7 @@ footer{padding:20px 16px 30px;text-align:center}
         });
       });
 
-      // 绑定搜索框
-      const searchEl = $('logSearch');
+      const searchEl = document.getElementById('logSearch');
       searchEl.addEventListener('input', (e) => {
         logKeyword = e.target.value;
         // 局部刷新列表，避免输入框失去焦点
@@ -991,8 +992,8 @@ footer{padding:20px 16px 30px;text-align:center}
         }
       });
 
-      // 导出按钮
-      $('btnLogExport').addEventListener('click', () => {
+      // 绑定导出按钮
+      document.getElementById('btnLogExport').addEventListener('click', () => {
         if (!arr.length) return alert('当前没有流水可导出');
         let csv = '\ufeff时间,物品,类型,数量,单位,操作前余量,操作后余量,位置,备注\n';
         arr.forEach(l => {
@@ -1005,7 +1006,9 @@ footer{padding:20px 16px 30px;text-align:center}
         document.body.appendChild(a); a.click(); a.remove();
       });
     });
-  }
+  }  
+          
+    
 
   $('btnPrint').addEventListener('click', () => {
     alert('打印功能将在后续版本推出，请先使用浏览器的打印功能。');

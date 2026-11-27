@@ -87,10 +87,6 @@ main{padding:10px 16px 0}
 .dash-card.dc-empty{border-left-color:#94a3b8} .dash-card.dc-empty .dc-num{color:#94a3b8}
 .dash-card.dc-stock{border-left-color:var(--in)} .dash-card.dc-stock .dc-num{color:var(--in)}
 
-.undobar{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%) translateY(100px);background:#1e293b;color:#fff;padding:12px 20px;border-radius:999px;display:flex;align-items:center;gap:14px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.3);z-index:60;transition:transform .3s cubic-bezier(0.175, 0.885, 0.32, 1.275);pointer-events:none;}
-.undobar.show{transform:translateX(-50%) translateY(0);pointer-events:auto;}
-.undobar button{border:0;background:transparent;color:#60a5fa;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;}
-
 .card{background:var(--card);border-radius:var(--radius);padding:14px 15px;margin-bottom:12px;border-left:4px solid transparent;box-shadow:var(--shadow);transition:transform .15s,box-shadow .15s;}
 .card.low{border-left-color:var(--warn)} .card.expired{border-left-color:var(--danger)} .card.empty-card{opacity:.62}
 .cardmain{display:flex;gap:12px}
@@ -103,16 +99,6 @@ main{padding:10px 16px 0}
 .tag{font-size:11px;padding:2px 9px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}
 .tag.cat{background:var(--accent-soft);color:var(--accent)} .tag.bad{background:var(--danger);color:#fff} .tag.soon{background:var(--warn);color:#fff} .tag.lowtag{background:var(--accent);color:#fff} .tag.min{background:var(--bg);color:var(--muted);font-size:10.5px} .tag.empty-tag{background:#94a3b8;color:#fff}
 
-.batchlist{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;}
-.batchitem{display:flex;align-items:baseline;gap:6px;font-size:12.5px;padding:4px 0;line-height:1.4;flex-wrap:wrap;}
-.batchitem.empty-batch{color:var(--muted);font-size:12px}
-.bqty{font-weight:700;font-size:14px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums} .bunit{color:var(--muted);font-size:12px}
-.bnote{color:var(--muted);font-size:11.5px;margin-left:2px;word-break:break-all} .bdate{color:var(--muted);font-size:11.5px;word-break:break-all}
-.bdate.soon{color:var(--warn);font-weight:600} .bdate.bad{color:var(--danger);font-weight:600}
-.bloc{font-size:11px;padding:1px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent);margin-left:auto;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.bloc.no-loc{background:var(--bg);color:var(--muted)}
-.batch-toggle{font-size:12px;color:var(--accent);cursor:pointer;text-align:center;margin-top:6px;padding:4px;border-radius:6px;background:var(--bg);}
-
 .row2{display:flex;align-items:center;gap:6px;margin-top:11px;flex-wrap:wrap}
 .stockbox{display:flex;align-items:baseline;gap:4px;min-width:70px;flex-wrap:wrap}
 .stocknum{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums} .stockunit{font-size:12px;color:var(--muted)}
@@ -122,28 +108,9 @@ main{padding:10px 16px 0}
 .actbtn.out{color:var(--out);border-color:var(--out)} .actbtn.out:active{background:var(--out-soft)}
 .linkbtn{border:0;background:transparent;color:var(--muted);font-size:13px;padding:6px 9px;border-radius:8px;cursor:pointer;font-family:inherit;}
 
-.crow{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:13px;padding:9px 11px;margin-bottom:8px;border-left:4px solid transparent;box-shadow:var(--shadow)}
-.crow.low{border-left-color:var(--warn)} .crow.expired{border-left-color:var(--danger)} .crow.empty{opacity:.55}
-.cthumb{flex:0 0 auto;width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--accent-soft),var(--bg));display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:var(--accent);overflow:hidden}
-.cthumb img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
-.cinfo{flex:1;min-width:0}
-.crow1{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.cpin{font-size:12px;color:var(--muted);opacity:.4} .cpin.on{opacity:1}
-.cname{font-size:14.5px;font-weight:600;word-break:break-all} .cspec{font-size:11.5px;color:var(--muted);word-break:break-all}
-.crow2{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;font-size:11.5px;color:var(--muted)}
-.cmeta.bad{color:var(--danger);font-weight:600} .cmeta.soon{color:var(--warn);font-weight:600} .cloc::before{content:"📍 "}
-.cstock{flex:0 0 auto;text-align:right;min-width:50px} .cnum{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums} .cunit{font-size:11px;color:var(--muted)}
-.cacts{flex:0 0 auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end} .cacts .actbtn{font-size:12px;padding:6px 10px}
-
 .selectbox{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);margin-right:4px;cursor:pointer;}
 .selectbox.on{background:var(--accent);border-color:var(--accent);}
 .selectbox.on::after{content:"";display:block;width:6px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);margin-bottom:2px;}
-
-.micwrap{display:flex;align-items:stretch;gap:6px}
-.micwrap .mw-input{flex:1;min-width:0}
-.micbtn{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:18px;cursor:pointer;padding:0 12px;border-radius:11px;font-family:inherit;transition:all .15s;min-width:44px;}
-.micbtn.rec{color:var(--danger);border-color:var(--danger);background:var(--danger-soft);animation:micpulse 1s infinite}
-@keyframes micpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 
 .empty{text-align:center;color:var(--muted);padding:60px 20px;font-size:14px;line-height:2}
 .fab{position:fixed;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-size:30px;line-height:1;font-weight:300;cursor:pointer;box-shadow:0 10px 24px rgba(59,130,246,.45);display:flex;align-items:center;justify-content:center;z-index:40;transition:transform .15s;}
@@ -216,6 +183,7 @@ main{padding:10px 16px 0}
 .log-filter{display:flex;gap:7px;margin-bottom:12px;flex-wrap:wrap}
 .log-filter button{border:1px solid var(--line);background:var(--card);color:var(--muted);padding:6px 13px;border-radius:999px;font-size:12.5px;cursor:pointer;font-family:inherit;}
 .log-filter button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+.log-search{margin-bottom:10px}
 
 .batchrow{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;background:var(--bg);border-radius:11px;margin-bottom:8px;font-size:13px;}
 .batchrow .bq{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;min-width:36px;padding-top:1px}
@@ -341,16 +309,16 @@ footer{padding:20px 16px 30px;text-align:center}
 <input type="file" id="xlsInput" accept=".csv,text/csv" hidden>
 
 <div id="printArea"></div>
+</body>
+</html>
 <script>
 (function(){
   'use strict';
 
-  /* ============ 1. Supabase 配置 ============ */
   const SUPABASE_URL = 'https://tdhdajrnzxfsetmjktui.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_baDpy-nqFCsO2NUJQFJ8EQ_rTMpEz0J';
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  /* ============ 2. 常量与全局状态 ============ */
   const DEFAULT_CATS = ['纸品','清洁','厨房','卫生间','洗护','食品','其他'];
   const DEFAULT_WARN_DAYS = 30;
   const ICONS = {'纸品':'纸','清洁':'洁','厨房':'厨','卫生间':'卫','洗护':'洗','食品':'食','其他':'物'};
@@ -375,7 +343,6 @@ footer{padding:20px 16px 30px;text-align:center}
   const bottombar = $('bottombar'), undobar = $('undobar'), undoText = $('undoText'), btnUndo = $('btnUndo');
   const printArea = $('printArea');
 
-  /* ============ 3. 基础工具 ============ */
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
   const clampInt = (v, def) => { let n = Number(v); if (!isFinite(n)) return def; n = Math.floor(n); return n < 0 ? 0 : n; };
@@ -394,7 +361,6 @@ footer{padding:20px 16px 30px;text-align:center}
   const locFromKey = (key) => { if (!key) return { room:'', area:'', shelf:'' }; const p = key.split('|'); return { room: p[0] || '', area: p[1] || '', shelf: p[2] || '' }; };
   const normalizeLoc = (loc) => { loc = loc || {}; return { room: String(loc.room || '').trim(), area: String(loc.area || '').trim(), shelf: String(loc.shelf || '').trim() }; };
 
-  /* ============ 4. 数据模型转换 ============ */
   function normalizeBatch(b) {
     b = b || {}; const su = b.shelfUnit; if (!['天','月','年'].includes(su)) su = '月';
     return { id: b.id || uid(), qty: clampInt(b.qty, 0), prodDate: String(b.prodDate || ''), shelfValue: clampInt(b.shelfValue, 0), shelfUnit: su, openDate: String(b.openDate || ''), openShelfDays: clampInt(b.openShelfDays, 0), note: String(b.note || ''), loc: normalizeLoc(b.loc) };
@@ -419,7 +385,6 @@ footer{padding:20px 16px 30px;text-align:center}
     };
   }
 
-  /* ============ 5. 云端读写逻辑 ============ */
   async function loadFromCloud() {
     const { data: dbItems, error: err1 } = await db.from('items').select('*').order('created_at', { ascending: false });
     if (err1) { console.error(err1); return; }
@@ -455,21 +420,15 @@ footer{padding:20px 16px 30px;text-align:center}
   }
 
   async function saveLogToCloud(it, type, amount, before, after, note, locPath) {
-    const log = { item_id: it.id, item_name: it.name, type, amount, before_qty: before, after_qty: after, note, loc_path: locPath };
+    const log = { item_id: it.id, item_name: it.name, type: type, amount: amount, before_qty: before, after_qty: after, note: note, loc_path: locPath };
     const { data, error } = await db.from('logs').insert(log).select().single();
-    if (error) { console.error(error); return; }
+    if (error) { console.error('日志保存失败', error); return; }
     logs.unshift({
       id: data.id, time: new Date(data.created_at).getTime(), itemId: data.item_id, name: data.item_name,
       unit: it.unit, type: data.type, amount: data.amount, before: data.before_qty, after: data.after_qty, note: data.note, locPath: data.loc_path
     });
   }
 
-  async function deleteItemFromCloud(id) {
-    const { error } = await db.from('items').delete().eq('id', id);
-    return !error;
-  }
-
-  /* ============ 6. 登录鉴权 ============ */
   async function checkSession() {
     const { data: { session } } = await db.auth.getSession();
     if (session) {
@@ -502,7 +461,6 @@ footer{padding:20px 16px 30px;text-align:center}
     else { alert('注册成功，请直接登录'); checkSession(); }
   });
 
-  /* ============ 7. 业务逻辑辅助 ============ */
   function totalQty(it) { return it.batches.reduce((s, b) => s + clampInt(b.qty, 0), 0); }
   function itemWarnDays(it) { return it.warnDays > 0 ? it.warnDays : meta.warnDays; }
   function isLow(it) { return totalQty(it) <= Number(it.min || 0); }
@@ -534,7 +492,6 @@ footer{padding:20px 16px 30px;text-align:center}
     return { expired: hasExpired, soon: !!(soonest && soonest.days >= 0 && soonest.days <= wd), soonest };
   }
 
-  /* ============ 8. 界面渲染 ============ */
   function render() {
     renderChips(); renderList(); renderStat();
     viewBtn.textContent = meta.view === 'list' ? '按房间' : '按列表';
@@ -624,7 +581,6 @@ footer{padding:20px 16px 30px;text-align:center}
   }
   const crowHTML = cardHTML;
 
-  /* ============ 9. 事件绑定 ============ */
   listEl.addEventListener('click', e => {
     const btn = e.target.closest('[data-act]'); if (!btn) return;
     const card = btn.closest('[data-id]'); if (!card) return;
@@ -650,12 +606,11 @@ footer{padding:20px 16px 30px;text-align:center}
   btnSelectMode.addEventListener('click', () => { state.selecting = !state.selecting; state.selectedIds = []; render(); });
   $('fab').addEventListener('click', () => openEditSheet(null));
 
-  /* ============ 10. 弹层逻辑 ============ */
   function openSheet(html, bind) { sheetEl.innerHTML = html; maskEl.classList.add('show'); if (bind) bind(); }
   function closeSheet() { maskEl.classList.remove('show'); sheetEl.innerHTML = ''; }
   maskEl.addEventListener('click', e => { if (e.target === maskEl) closeSheet(); });
 
-   function openEditSheet(it) {
+  function openEditSheet(it) {
     const isEdit = !!it;
     const cur = it || { name:'', brand:'', category:'其他', spec:'', unit:'', min:1, price:'', warnDays:0, note:'', photo:'', barcode:'' };
     let curPhoto = cur.photo;
@@ -680,21 +635,13 @@ footer{padding:20px 16px 30px;text-align:center}
       <div class="actions"><button class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button class="btn primary" id="e-save">保存</button></div>`;
     
     openSheet(html, () => {
-      // 绑定照片预览、选择、清除
       const photoPrev = $('e-photoPrev'), photoInput = $('e-photoInput');
-      const setPhoto = (p) => {
-        curPhoto = p;
-        if (p) { photoPrev.innerHTML = `<img src="${p}">`; photoPrev.classList.add('has'); }
-        else { photoPrev.innerHTML = '<span>+</span>'; photoPrev.classList.remove('has'); }
-      };
+      const setPhoto = (p) => { curPhoto = p; if (p) { photoPrev.innerHTML = `<img src="${p}">`; photoPrev.classList.add('has'); } else { photoPrev.innerHTML = '<span>+</span>'; photoPrev.classList.remove('has'); } };
       photoPrev.addEventListener('click', () => photoInput.click());
       $('e-photoPick').addEventListener('click', () => photoInput.click());
       $('e-photoClear').addEventListener('click', () => setPhoto(''));
-      
-      // 照片压缩和上传逻辑
       photoInput.addEventListener('change', (e) => {
         const file = e.target.files[0]; if (!file) return;
-        // 简单压缩处理
         const reader = new FileReader();
         reader.onload = (ev) => {
           const img = new Image();
@@ -702,9 +649,7 @@ footer{padding:20px 16px 30px;text-align:center}
             const canvas = document.createElement('canvas');
             const scale = Math.min(1, 400 / Math.max(img.width, img.height));
             canvas.width = img.width * scale; canvas.height = img.height * scale;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             setPhoto(canvas.toDataURL('image/jpeg', 0.7));
           };
           img.src = ev.target.result;
@@ -721,101 +666,46 @@ footer{padding:20px 16px 30px;text-align:center}
     });
   }
 
-    /* ============ 11. 出入库操作 ============ */
   function openMoveSheet(it, type) {
-    // 暂存当前操作的批次状态，方便确认时计算
-    let manualOut = false; 
-    let manualPick = {};
-
-    // 按到期日从早到晚排序批次
-    const sortedBatches = it.batches.slice().sort((a, b) => {
-      const ea = batchExpiry(a), eb = batchExpiry(b);
-      return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity);
-    });
-
+    let manualOut = false; let manualPick = {};
+    const sortedBatches = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
     const thumb = it.photo ? `<div class="mvthumb"><img src="${it.photo}"></div>` : `<div class="mvthumb">${ICONS[it.category]||'物'}</div>`;
     
-    // 构建弹窗 HTML
     const html = `<h2>${type === 'in' ? '入库登记' : '出库登记'}</h2>
       <div class="movehead">${thumb}<div class="mvmeta"><div class="mvname">${esc(it.name)}</div><div class="mvsub">${esc(it.category)} ${it.brand?'· '+esc(it.brand):''}</div></div></div>
-      
-      <div class="seg">
-        <button type="button" class="${type === 'in' ? 'on in' : ''}" id="m-in">入库 +</button>
-        <button type="button" class="${type === 'out' ? 'on out' : ''}" id="m-out">出库 -</button>
-      </div>
+      <div class="seg"><button type="button" class="${type === 'in' ? 'on in' : ''}" id="m-in">入库 +</button><button type="button" class="${type === 'out' ? 'on out' : ''}" id="m-out">出库 -</button></div>
       
       ${type === 'in' ? `
         <div class="sect" style="margin-top:0;padding-top:0;border-top:0">这批货的日期信息</div>
-        <div class="grid2">
-          <div class="field"><label>生产日期</label><input id="m-prod" type="date"></div>
-          <div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" placeholder="数值"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div>
-        </div>
-        <div class="grid2">
-          <div class="field"><label>开封日期</label><input id="m-open" type="date"></div>
-          <div class="field"><label>开封后可用（天）</label><input id="m-openShelf" type="number" min="0" placeholder="可选"></div>
-        </div>
+        <div class="grid2"><div class="field"><label>生产日期</label><input id="m-prod" type="date"></div><div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" placeholder="数值"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div></div>
+        <div class="grid2"><div class="field"><label>开封日期</label><input id="m-open" type="date"></div><div class="field"><label>开封后可用（天）</label><input id="m-openShelf" type="number" min="0" placeholder="可选"></div></div>
         <div class="field"><label>批次备注（可选）</label><input id="m-bnote" placeholder="例如：超市买的"></div>
         <div class="field"><label>存放位置</label>${locPickerHTML('m-loc', {})}</div>
       ` : `
-        <div class="set-row" style="padding:6px 0 12px">
-          <div><div class="sr-label">手动选择批次</div><div class="sr-sub">默认先进先出，开启后可指定扣减</div></div>
-          <div class="switch" id="m-manual"></div>
-        </div>
+        <div class="set-row" style="padding:6px 0 12px"><div><div class="sr-label">手动选择批次</div><div class="sr-sub">默认先进先出，开启后可指定扣减</div></div><div class="switch" id="m-manual"></div></div>
       `}
       
       <div class="field" style="margin-bottom:4px"><label>本次数量（整数）</label><input id="m-amount" type="number" step="1" min="1" value="1"></div>
       <div class="quick" id="m-quick"></div>
-      <div id="m-preview"></div>
-      <div id="m-pick"></div>
+      <div id="m-preview"></div><div id="m-pick"></div>
       <div class="field" style="margin-top:12px"><label>操作备注（可选）</label><input id="m-note" placeholder="例如：日常消耗"></div>
-      
-      <div class="actions">
-        <button type="button" class="btn ghost" id="m-cancel">取消</button>
-        <button type="button" class="btn ${type === 'in' ? 'inbtn' : 'outbtn'}" id="m-confirm">${type === 'in' ? '确认入库' : '确认出库'}</button>
-      </div>`;
+      <div class="actions"><button type="button" class="btn ghost" id="m-cancel">取消</button><button type="button" class="btn ${type === 'in' ? 'inbtn' : 'outbtn'}" id="m-confirm">${type === 'in' ? '确认入库' : '确认出库'}</button></div>`;
 
     openSheet(html, () => {
       const amtEl = $('m-amount');
-
-      // 绑定位置选择器
       if (type === 'in') { bindLocPicker('m-loc', () => {}); }
-      else {
-        const manualEl = $('m-manual');
-        manualEl.addEventListener('click', () => {
-          manualOut = !manualOut;
-          manualEl.classList.toggle('on', manualOut);
-          manualPick = {};
-          updatePreview();
-        });
-      }
+      else { const manualEl = $('m-manual'); manualEl.addEventListener('click', () => { manualOut = !manualOut; manualEl.classList.toggle('on', manualOut); manualPick = {}; updatePreview(); }); }
 
-      // 快捷数量按钮
       $('m-quick').innerHTML = [1,2,3,5,10].map(n => `<button type="button" data-q="${n}">${n}</button>`).join('');
-      
       function currentAmount() { return Math.max(1, clampInt(amtEl.value, 1)); }
       function manualTotal() { let s = 0; for (let k in manualPick) s += clampInt(manualPick[k], 0); return s; }
 
       function updatePreview() {
-        const a = currentAmount();
-        const before = totalQty(it);
-        let after = before, over = false;
-
+        const a = currentAmount(); const before = totalQty(it); let after = before, over = false;
         if (type === 'in') { after = before + a; }
-        else {
-          if (manualOut) { const mt = manualTotal(); after = Math.max(0, before - mt); over = mt > before; }
-          else { after = Math.max(0, before - a); over = a > before; }
-        }
-
-        const sign = type === 'in' ? '+' : '-';
-        const cls = type === 'in' ? 'plus' : 'minus';
-        const showNum = (type === 'out' && manualOut) ? manualTotal() : a;
-
-        $('m-preview').innerHTML = `<div class="preview">
-          当前总库存：<b>${fmtInt(before)} ${esc(it.unit)}</b><br>
-          本次${type === 'in' ? '入库' : '出库'}：<b class="${cls}">${sign}${fmtInt(showNum)} ${esc(it.unit)}</b><br>
-          操作后库存：<b>${fmtInt(after)} ${esc(it.unit)}</b>
-          ${over ? '<br><span style="color:var(--danger)">出库数量超过当前库存，将按 0 计算</span>' : ''}
-        </div>`;
+        else { if (manualOut) { const mt = manualTotal(); after = Math.max(0, before - mt); over = mt > before; } else { after = Math.max(0, before - a); over = a > before; } }
+        const sign = type === 'in' ? '+' : '-'; const cls = type === 'in' ? 'plus' : 'minus'; const showNum = (type === 'out' && manualOut) ? manualTotal() : a;
+        $('m-preview').innerHTML = `<div class="preview">当前总库存：<b>${fmtInt(before)} ${esc(it.unit)}</b><br>本次${type === 'in' ? '入库' : '出库'}：<b class="${cls}">${sign}${fmtInt(showNum)} ${esc(it.unit)}</b><br>操作后库存：<b>${fmtInt(after)} ${esc(it.unit)}</b>${over ? '<br><span style="color:var(--danger)">出库数量超过当前库存，将按 0 计算</span>' : ''}</div>`;
         updatePick(a);
       }
 
@@ -824,11 +714,7 @@ footer{padding:20px 16px 30px;text-align:center}
         if (manualOut) {
           const rows = sortedBatches.map(b => {
             const e = batchExpiry(b); const picked = clampInt(manualPick[b.id], 0); const lp = locPath(b.loc);
-            return `<div class="bp-item">
-              <label><input type="checkbox" data-pick="${b.id}" ${picked > 0 ? 'checked' : ''}> 
-              ${fmtInt(b.qty)} ${esc(it.unit)} <span class="bp-tag">${e ? fmtDate(e.date) : '无日期'}</span> ${lp ? `<span class="bp-tag">${esc(lp)}</span>` : ''}</label>
-              <input type="number" min="0" max="${b.qty}" value="${picked || ''}" data-pickqty="${b.id}" style="width:70px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);">
-            </div>`;
+            return `<div class="bp-item"><label><input type="checkbox" data-pick="${b.id}" ${picked > 0 ? 'checked' : ''}> ${fmtInt(b.qty)} ${esc(it.unit)} <span class="bp-tag">${e ? fmtDate(e.date) : '无日期'}</span> ${lp ? `<span class="bp-tag">${esc(lp)}</span>` : ''}</label><input type="number" min="0" max="${b.qty}" value="${picked || ''}" data-pickqty="${b.id}" style="width:70px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);"></div>`;
           }).join('');
           $('m-pick').innerHTML = `<div class="batchpick">手动选择要扣减的批次：${rows}</div>`;
           sheetEl.querySelectorAll('[data-pick]').forEach(cb => cb.addEventListener('change', () => {
@@ -859,269 +745,129 @@ footer{padding:20px 16px 30px;text-align:center}
 
       amtEl.addEventListener('input', () => { if (amtEl.value !== '') amtEl.value = Math.max(1, clampInt(amtEl.value, 1)); updatePreview(); });
       $('m-quick').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { amtEl.value = b.dataset.q; updatePreview(); } });
-
       $('m-in').addEventListener('click', () => { closeSheet(); openMoveSheet(it, 'in'); });
       $('m-out').addEventListener('click', () => { closeSheet(); openMoveSheet(it, 'out'); });
       $('m-cancel').addEventListener('click', closeSheet);
 
-      // 提交按钮
       $('m-confirm').addEventListener('click', async () => {
-        const a = clampInt(amtEl.value, 0);
-        const note = $('m-note').value.trim();
-        const before = totalQty(it);
-        if (a < 1) return alert('数量至少为 1');
-
+        const a = clampInt(amtEl.value, 0); const note = $('m-note').value.trim(); const before = totalQty(it); if (a < 1) return alert('数量至少为 1');
+        let logLocPath = '';
         if (type === 'in') {
           const loc = readLocPicker('m-loc');
           if (loc.room && !rooms.includes(loc.room)) rooms.push(loc.room);
           if (loc.area && !areas.includes(loc.area)) areas.push(loc.area);
           if (loc.shelf && !shelves.includes(loc.shelf)) shelves.push(loc.shelf);
-
-          it.batches.push(normalizeBatch({
-            qty: a, prodDate: $('m-prod').value, shelfValue: clampInt($('m-shelf').value, 0),
-            shelfUnit: $('m-shelfUnit').value, openDate: $('m-open').value,
-            openShelfDays: clampInt($('m-openShelf').value, 0), note: $('m-bnote').value.trim(), loc
-          }));
-          await saveLogToCloud(it, 'in', a, before, before + a, note, locPath(loc));
+          it.batches.push(normalizeBatch({ qty: a, prodDate: $('m-prod').value, shelfValue: clampInt($('m-shelf').value, 0), shelfUnit: $('m-shelfUnit').value, openDate: $('m-open').value, openShelfDays: clampInt($('m-openShelf').value, 0), note: $('m-bnote').value.trim(), loc }));
+          logLocPath = locPath(loc);
         } else {
           const outTotal = manualOut ? manualTotal() : a;
           if (outTotal > before && !confirm('出库数量大于库存，将清空库存，确定吗？')) return;
-
-          if (manualOut) {
-            Object.keys(manualPick).forEach(bid => {
-              const b = it.batches.find(x => x.id === bid);
-              if (b) b.qty = Math.max(0, b.qty - clampInt(manualPick[bid], 0));
-            });
-          } else {
-            let remain = outTotal;
-            sortedBatches.forEach(b => { const take = Math.min(remain, b.qty); b.qty -= take; remain -= take; });
-          }
+          if (manualOut) { Object.keys(manualPick).forEach(bid => { const b = it.batches.find(x => x.id === bid); if (b) b.qty = Math.max(0, b.qty - clampInt(manualPick[bid], 0)); }); }
+          else { let remain = outTotal; sortedBatches.forEach(b => { const take = Math.min(remain, b.qty); b.qty -= take; remain -= take; }); }
           it.batches = it.batches.filter(x => x.qty > 0);
-          await saveLogToCloud(it, 'out', outTotal, before, Math.max(0, before - outTotal), note, '');
         }
-        //打印和流水
-          /* ============ 出入库流水记录 ============ */
-  let logFilter = 'all';
-  let logKeyword = '';
-
-  // 1. 绑定底部按钮（上一版漏了这句）
-  document.getElementById('btnLogs').addEventListener('click', renderLogs);
-
-  // 2. 渲染流水面板
-  function renderLogs() {
-    // 过滤数据
-    let arr = logs.slice(); 
-    if (logFilter !== 'all') arr = arr.filter(l => l.type === logFilter);
-    if (logKeyword) {
-      const q = logKeyword.toLowerCase();
-      arr = arr.filter(l => (l.name + ' ' + (l.note||'') + ' ' + (l.locPath||'')).toLowerCase().includes(q));
-    }
-
-    // 生成列表 HTML
-    let body;
-    if (!arr.length) {
-      body = `<div class="log-empty">${logs.length ? '当前筛选下没有记录' : '还没有出入库记录<br>在物品卡片上点「入库」或「出库」即可登记'}</div>`;
-    } else {
-      body = `<div class="logs-list">${arr.map(l => {
-        const isIn = l.type === 'in';
-        return `<div class="log-item">
-          <span class="log-badge ${isIn ? 'in' : 'out'}">${isIn ? '入库' : '出库'}</span>
-          <div class="log-main">
-            <div class="log-name">${esc(l.name)}</div>
-            <div class="log-sub">${fmtDateTime(new Date(l.time))} · 余量 ${fmtInt(l.before)} → ${fmtInt(l.after)} ${esc(l.unit)}${l.locPath ? ' · 📍 ' + esc(l.locPath) : ''}${l.note ? ' · ' + esc(l.note) : ''}</div>
-          </div>
-          <span class="log-qty ${isIn ? 'in' : 'out'}">${isIn ? '+' : '-'}${fmtInt(l.amount)}</span>
-        </div>`;
-      }).join('')}</div>`;
-    }
-
-    // 构建弹层面板
-    const html = `<h2>出入库流水</h2>
-      <div class="log-filter">
-        <button type="button" data-lf="all" class="${logFilter === 'all' ? 'on' : ''}">全部</button>
-        <button type="button" data-lf="in" class="${logFilter === 'in' ? 'on' : ''}">仅入库</button>
-        <button type="button" data-lf="out" class="${logFilter === 'out' ? 'on' : ''}">仅出库</button>
-      </div>
-      <div class="log-search"><input id="logSearch" class="search" type="search" placeholder="搜索物品名 / 备注 / 位置" value="${esc(logKeyword)}"></div>
-      ${body}
-      <div class="actions" style="margin-top:16px">
-        <button type="button" class="btn ghost" id="btnLogExport">导出流水表</button>
-        <button type="button" class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">关闭</button>
-      </div>`;
-
-    // 绑定弹层内的事件
-    openSheet(html, () => {
-      sheetEl.querySelectorAll('[data-lf]').forEach(b => {
-        b.addEventListener('click', () => {
-          logFilter = b.dataset.lf;
-          renderLogs(); // 重新渲染
-        });
-      });
-
-      const searchEl = document.getElementById('logSearch');
-      searchEl.addEventListener('input', (e) => {
-        logKeyword = e.target.value;
-        // 局部刷新列表，避免输入框失去焦点
-        const newArr = logs.filter(l => {
-           if (logFilter !== 'all' && l.type !== logFilter) return false;
-           const q = logKeyword.toLowerCase();
-           return (l.name + ' ' + (l.note||'') + ' ' + (l.locPath||'')).toLowerCase().includes(q);
-        });
-        
-        let newBody = '';
-        if (!newArr.length) {
-          newBody = '<div class="log-empty">没有找到匹配记录</div>';
-        } else {
-          newBody = `<div class="logs-list">${newArr.map(l => {
-            const isIn = l.type === 'in';
-            return `<div class="log-item">
-              <span class="log-badge ${isIn ? 'in' : 'out'}">${isIn ? '入库' : '出库'}</span>
-              <div class="log-main">
-                <div class="log-name">${esc(l.name)}</div>
-                <div class="log-sub">${fmtDateTime(new Date(l.time))} · 余量 ${fmtInt(l.before)} → ${fmtInt(l.after)} ${esc(l.unit)}${l.locPath ? ' · 📍 ' + esc(l.locPath) : ''}${l.note ? ' · ' + esc(l.note) : ''}</div>
-              </div>
-              <span class="log-qty ${isIn ? 'in' : 'out'}">${isIn ? '+' : '-'}${fmtInt(l.amount)}</span>
-            </div>`;
-          }).join('')}</div>`;
-        }
-        const old = sheetEl.querySelector('.logs-list, .log-empty');
-        if (old) {
-          const tmp = document.createElement('div');
-          tmp.innerHTML = newBody;
-          old.parentNode.replaceChild(tmp.firstChild, old);
-        }
-      });
-
-      // 绑定导出按钮
-      document.getElementById('btnLogExport').addEventListener('click', () => {
-        if (!arr.length) return alert('当前没有流水可导出');
-        let csv = '\ufeff时间,物品,类型,数量,单位,操作前余量,操作后余量,位置,备注\n';
-        arr.forEach(l => {
-          csv += `"${fmtDateTime(new Date(l.time))}","${l.name}","${l.type==='in'?'入库':'出库'}","${l.amount}","${l.unit}","${l.before}","${l.after}","${l.locPath||''}","${l.note||''}"\n`;
-        });
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = `出入库流水-${fmtDate(new Date())}.csv`;
-        document.body.appendChild(a); a.click(); a.remove();
-      });
-    });
-  }  
-          
-    
-
-  $('btnPrint').addEventListener('click', () => {
-    alert('打印功能将在后续版本推出，请先使用浏览器的打印功能。');
-  });
-        
-        // 保存物品到云端并刷新
         const ok = await saveItemToCloud(it);
-        if (ok) { closeSheet(); loadFromCloud(); }
+        if (ok) {
+          const finalOut = type === 'in' ? a : (manualOut ? manualTotal() : a);
+          await saveLogToCloud(it, type, finalOut, before, totalQty(it), note, type === 'in' ? logLocPath : '');
+          closeSheet(); loadFromCloud();
+        }
       });
-
       updatePreview();
     });
   }
 
-  /* ============ 12. 物品详情与批次管理 ============ */
   function openDetailSheet(it) {
     const html = `<h2>物品详情</h2>
-      <div class="movehead">
-        ${it.photo ? `<div class="mvthumb"><img src="${it.photo}"></div>` : `<div class="mvthumb">${ICONS[it.category]||'物'}</div>`}
-        <div class="mvmeta"><div class="mvname">${esc(it.name)}</div><div class="mvsub">${esc(it.category)} ${it.spec?'· '+esc(it.spec):''}</div></div>
-      </div>
+      <div class="movehead">${it.photo ? `<div class="mvthumb"><img src="${it.photo}"></div>` : `<div class="mvthumb">${ICONS[it.category]||'物'}</div>`}<div class="mvmeta"><div class="mvname">${esc(it.name)}</div><div class="mvsub">${esc(it.category)} ${it.spec?'· '+esc(it.spec):''}</div></div></div>
       <div class="mvcurrent"><span>总库存</span><b>${fmtInt(totalQty(it))} ${esc(it.unit)}</b></div>
-      
-      <div class="sect" style="margin-top:0;padding-top:0;border-top:0">批次明细（按到期先后）</div>
+      <div class="sect" style="margin-top:0;padding-top:0;border-top:0">批次明细</div>
       ${it.batches.length ? it.batches.map((b, i) => {
         const e = batchExpiry(b); let dateLine;
-        if (e) {
-          const cls = e.days < 0 ? 'bad' : (e.days <= itemWarnDays(it) ? 'soon' : '');
-          const txt = e.days < 0 ? `已过期 ${-e.days} 天` : (e.days === 0 ? '今天到期' : `剩 ${e.days} 天`);
-          dateLine = `${e.type === 'open' ? '开封到期' : '保质期至'} ${fmtDate(e.date)}，<b class="${cls}">${txt}</b>`;
-        } else dateLine = '未填写保质期';
+        if (e) { const cls = e.days < 0 ? 'bad' : (e.days <= itemWarnDays(it) ? 'soon' : ''); const txt = e.days < 0 ? `已过期 ${-e.days} 天` : (e.days === 0 ? '今天到期' : `剩 ${e.days} 天`); dateLine = `${e.type === 'open' ? '开封到期' : '保质期至'} ${fmtDate(e.date)}，<b class="${cls}">${txt}</b>`; } else dateLine = '未填写保质期';
         const lp = locPath(b.loc);
-        return `<div class="batchrow">
-          <span class="bq">${fmtInt(b.qty)}</span>
-          <div class="binfo">
-            <div>第 ${i + 1} 批 · ${esc(it.unit)}</div>
-            <div class="bdate2">${dateLine}</div>
-            ${b.note ? `<div class="bnote2">备注：${esc(b.note)}</div>` : ''}
-            <div class="bloc2">📍 ${lp ? esc(lp) : '未指定位置'}</div>
-          </div>
-          <button type="button" class="bdel" onclick="deleteBatch('${it.id}', '${b.id}')">删除</button>
-        </div>`;
+        return `<div class="batchrow"><span class="bq">${fmtInt(b.qty)}</span><div class="binfo"><div>第 ${i + 1} 批 · ${esc(it.unit)}</div><div class="bdate2">${dateLine}</div>${b.note ? `<div class="bnote2">备注：${esc(b.note)}</div>` : ''}<div class="bloc2">📍 ${lp ? esc(lp) : '未指定位置'}</div></div><button type="button" class="bdel" onclick="deleteBatch('${it.id}', '${b.id}')">删除</button></div>`;
       }).join('') : '<div class="log-empty" style="padding:18px 0">还没有批次</div>'}
-      
-      <div class="actions" style="margin-top:18px">
-        <button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">关闭</button>
-      </div>`;
+      <div class="actions" style="margin-top:18px"><button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">关闭</button></div>`;
     openSheet(html);
   }
 
-  // 供详情弹窗内联调用
   window.deleteBatch = async function(itemId, batchId) {
     if (!confirm('确定要删除这个批次吗？')) return;
-    const it = items.find(x => x.id === itemId);
-    if (!it) return;
+    const it = items.find(x => x.id === itemId); if (!it) return;
     it.batches = it.batches.filter(b => b.id !== batchId);
-    const ok = await saveItemToCloud(it);
-    if (ok) { closeSheet(); loadFromCloud(); }
+    const ok = await saveItemToCloud(it); if (ok) { closeSheet(); loadFromCloud(); }
   };
 
-  /* ============ 13. 位置选择器辅助 ============ */
   function locPickerHTML(prefix, loc) {
     loc = normalizeLoc(loc);
     const opts = (list, cur) => `<option value="">— 不限 —</option>` + list.map(x => `<option value="${esc(x)}" ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('');
-    return `<div class="locpicker">
-      <select id="${prefix}-room">${opts(rooms, loc.room)}</select>
-      <select id="${prefix}-area">${opts(areas, loc.area)}</select>
-      <select id="${prefix}-shelf">${opts(shelves, loc.shelf)}</select>
-    </div>
-    <div class="locpath-preview" id="${prefix}-preview">位置：${locPath(loc) ? `<b>${esc(locPath(loc))}</b>` : '未指定'}</div>`;
+    return `<div class="locpicker"><select id="${prefix}-room">${opts(rooms, loc.room)}</select><select id="${prefix}-area">${opts(areas, loc.area)}</select><select id="${prefix}-shelf">${opts(shelves, loc.shelf)}</select></div><div class="locpath-preview" id="${prefix}-preview">位置：${locPath(loc) ? `<b>${esc(locPath(loc))}</b>` : '未指定'}</div>`;
   }
 
   function bindLocPicker(prefix, onChange) {
     const update = () => {
       const loc = { room: $(`${prefix}-room`).value, area: $(`${prefix}-area`).value, shelf: $(`${prefix}-shelf`).value };
-      const prev = $(`${prefix}-preview`);
-      if (prev) prev.innerHTML = `位置：${locPath(loc) ? `<b>${esc(locPath(loc))}</b>` : '未指定'}`;
+      const prev = $(`${prefix}-preview`); if (prev) prev.innerHTML = `位置：${locPath(loc) ? `<b>${esc(locPath(loc))}</b>` : '未指定'}`;
       if (onChange) onChange(loc);
     };
     ['room','area','shelf'].forEach(k => { const el = $(`${prefix}-${k}`); if (el) el.addEventListener('change', update); });
   }
 
-  function readLocPicker(prefix) {
-    return normalizeLoc({ room: $(`${prefix}-room`).value, area: $(`${prefix}-area`).value, shelf: $(`${prefix}-shelf`).value });
-  }
+  function readLocPicker(prefix) { return normalizeLoc({ room: $(`${prefix}-room`).value, area: $(`${prefix}-area`).value, shelf: $(`${prefix}-shelf`).value }); }
 
-  /* ============ 扫码功能 ============ */
-  $('btnScan').addEventListener('click', () => {
-    const html = `<h2>扫码录入</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div style="text-align:center;margin-top:12px;color:var(--muted);font-size:13px;">请将条形码对准摄像头</div><div class="actions" style="margin-top:18px"><button type="button" class="btn ghost" id="scanCancel">取消</button></div>`;
+  /* ============ 流水记录 ============ */
+  let logFilter = 'all'; let logKeyword = '';
+  $('btnLogs').addEventListener('click', renderLogs);
+
+  function renderLogs() {
+    let arr = logs.slice(); 
+    if (logFilter !== 'all') arr = arr.filter(l => l.type === logFilter);
+    if (logKeyword) { const q = logKeyword.toLowerCase(); arr = arr.filter(l => (l.name + ' ' + (l.note||'') + ' ' + (l.locPath||'')).toLowerCase().includes(q)); }
+
+    let body = !arr.length ? `<div class="log-empty">${logs.length ? '当前筛选下没有记录' : '还没有记录'}</div>` : `<div class="logs-list">${arr.map(l => {
+      const isIn = l.type === 'in';
+      return `<div class="log-item"><span class="log-badge ${isIn?'in':'out'}">${isIn?'入库':'出库'}</span><div class="log-main"><div class="log-name">${esc(l.name)}</div><div class="log-sub">${fmtDateTime(new Date(l.time))} · 余量 ${fmtInt(l.before)} → ${fmtInt(l.after)} ${esc(l.unit)}${l.locPath?' · 📍 '+esc(l.locPath):''}${l.note?' · '+esc(l.note):''}</div></div><span class="log-qty ${isIn?'in':'out'}">${isIn?'+':'-'}${fmtInt(l.amount)}</span></div>`;
+    }).join('')}</div>`;
+
+    const html = `<h2>出入库流水</h2>
+      <div class="log-filter">
+        <button type="button" data-lf="all" class="${logFilter==='all'?'on':''}">全部</button>
+        <button type="button" data-lf="in" class="${logFilter==='in'?'on':''}">仅入库</button>
+        <button type="button" data-lf="out" class="${logFilter==='out'?'on':''}">仅出库</button>
+      </div>
+      <div class="log-search"><input id="logSearch" class="search" type="search" placeholder="搜索物品名 / 备注 / 位置" value="${esc(logKeyword)}"></div>
+      ${body}
+      <div class="actions" style="margin-top:16px">
+        <button type="button" class="btn ghost" id="btnLogExport">导出流水</button>
+        <button type="button" class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">关闭</button>
+      </div>`;
+
     openSheet(html, () => {
-      $('scanCancel').addEventListener('click', () => { stopScanner(); closeSheet(); });
-      startScanner();
+      sheetEl.querySelectorAll('[data-lf]').forEach(b => b.addEventListener('click', () => { logFilter = b.dataset.lf; renderLogs(); }));
+      document.getElementById('logSearch').addEventListener('input', (e) => {
+        logKeyword = e.target.value;
+        const newArr = logs.filter(l => {
+           if (logFilter !== 'all' && l.type !== logFilter) return false;
+           return (l.name + ' ' + (l.note||'') + ' ' + (l.locPath||'')).toLowerCase().includes(logKeyword.toLowerCase());
+        });
+        let newBody = !newArr.length ? '<div class="log-empty">没有找到匹配记录</div>' : `<div class="logs-list">${newArr.map(l => {
+          const isIn = l.type === 'in';
+          return `<div class="log-item"><span class="log-badge ${isIn?'in':'out'}">${isIn?'入库':'出库'}</span><div class="log-main"><div class="log-name">${esc(l.name)}</div><div class="log-sub">${fmtDateTime(new Date(l.time))} · 余量 ${fmtInt(l.before)} → ${fmtInt(l.after)} ${esc(l.unit)}${l.locPath?' · 📍 '+esc(l.locPath):''}${l.note?' · '+esc(l.note):''}</div></div><span class="log-qty ${isIn?'in':'out'}">${isIn?'+':'-'}${fmtInt(l.amount)}</span></div>`;
+        }).join('')}</div>`;
+        const old = sheetEl.querySelector('.logs-list, .log-empty');
+        if (old) { const tmp = document.createElement('div'); tmp.innerHTML = newBody; old.parentNode.replaceChild(tmp.firstChild, old); }
+      });
+      document.getElementById('btnLogExport').addEventListener('click', () => {
+        if (!arr.length) return alert('当前没有流水可导出');
+        let csv = '\ufeff时间,物品,类型,数量,单位,操作前余量,操作后余量,位置,备注\n';
+        arr.forEach(l => { csv += `"${fmtDateTime(new Date(l.time))}","${l.name}","${l.type==='in'?'入库':'出库'}","${l.amount}","${l.unit}","${l.before}","${l.after}","${l.locPath||''}","${l.note||''}"\n`; });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `流水-${fmtDate(new Date())}.csv`; a.click();
+      });
     });
-  });
-
-  let html5QrCode = null;
-  function startScanner() {
-    if (typeof Html5Qrcode === 'undefined') { alert('扫码组件加载失败，请刷新页面重试'); return; }
-    if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
-    html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } }, (decodedText) => {
-      stopScanner(); closeSheet(); handleScannedBarcode(decodedText);
-    }, () => {});
   }
 
-  function stopScanner() { if (html5QrCode && html5QrCode.isScanning) html5QrCode.stop().then(() => {}).catch(() => {}); }
-
-  function handleScannedBarcode(barcode) {
-    const exist = items.find(x => x.barcode === barcode);
-    if (exist) { if (confirm('已找到该条码对应物品：\n' + exist.name + '\n是否直接入库？')) openMoveSheet(exist, 'in'); }
-    else { openEditSheet(null); setTimeout(() => { const b = $('e-barcode'); if (b) b.value = barcode; }, 300); }
-  }
-  
-  /* 启动 */
   checkSession();
 })();
 </script>

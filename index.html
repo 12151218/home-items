@@ -655,19 +655,65 @@ footer{padding:20px 16px 30px;text-align:center}
   function closeSheet() { maskEl.classList.remove('show'); sheetEl.innerHTML = ''; }
   maskEl.addEventListener('click', e => { if (e.target === maskEl) closeSheet(); });
 
-  function openEditSheet(it) {
+   function openEditSheet(it) {
     const isEdit = !!it;
     const cur = it || { name:'', brand:'', category:'其他', spec:'', unit:'', min:1, price:'', warnDays:0, note:'', photo:'', barcode:'' };
+    let curPhoto = cur.photo;
+
     const html = `<h2>${isEdit ? '编辑资料' : '添加消耗品'}</h2>
       <div class="field"><label>名称 *</label><input id="e-name" value="${esc(cur.name)}"></div>
       <div class="grid2"><div class="field"><label>品牌</label><input id="e-brand" value="${esc(cur.brand)}"></div><div class="field"><label>分类</label><select id="e-cat">${cats.map(c=>`<option value="${c}" ${cur.category===c?'selected':''}>${c}</option>`).join('')}</select></div></div>
       <div class="field"><label>规格</label><input id="e-spec" value="${esc(cur.spec)}"></div>
       <div class="grid3"><div class="field"><label>单位</label><input id="e-unit" value="${esc(cur.unit)}"></div><div class="field"><label>低库存提醒</label><input id="e-min" type="number" value="${cur.min}"></div><div class="field"><label>单价</label><input id="e-price" type="number" value="${cur.price}"></div></div>
+      
+      <div class="field">
+        <label>物品照片</label>
+        <div class="photo-row">
+          <div class="photo-preview ${curPhoto ? 'has' : ''}" id="e-photoPrev">${curPhoto ? `<img src="${curPhoto}">` : '<span>+</span>'}</div>
+          <button type="button" class="smallbtn" id="e-photoPick">选择照片</button>
+          <button type="button" class="smallbtn" id="e-photoClear">清除</button>
+        </div>
+        <input type="file" id="e-photoInput" accept="image/*" hidden>
+      </div>
+      
       <div class="field"><label>备注</label><textarea id="e-note">${esc(cur.note)}</textarea></div>
       <div class="actions"><button class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button class="btn primary" id="e-save">保存</button></div>`;
+    
     openSheet(html, () => {
+      // 绑定照片预览、选择、清除
+      const photoPrev = $('e-photoPrev'), photoInput = $('e-photoInput');
+      const setPhoto = (p) => {
+        curPhoto = p;
+        if (p) { photoPrev.innerHTML = `<img src="${p}">`; photoPrev.classList.add('has'); }
+        else { photoPrev.innerHTML = '<span>+</span>'; photoPrev.classList.remove('has'); }
+      };
+      photoPrev.addEventListener('click', () => photoInput.click());
+      $('e-photoPick').addEventListener('click', () => photoInput.click());
+      $('e-photoClear').addEventListener('click', () => setPhoto(''));
+      
+      // 照片压缩和上传逻辑
+      photoInput.addEventListener('change', (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        // 简单压缩处理
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const scale = Math.min(1, 400 / Math.max(img.width, img.height));
+            canvas.width = img.width * scale; canvas.height = img.height * scale;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            setPhoto(canvas.toDataURL('image/jpeg', 0.7));
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
       $('e-save').addEventListener('click', async () => {
-        const data = { name: $('e-name').value.trim(), brand: $('e-brand').value.trim(), category: $('e-cat').value, spec: $('e-spec').value.trim(), unit: $('e-unit').value.trim(), min: clampInt($('e-min').value, 1), price: Number($('e-price').value)||0, note: $('e-note').value.trim(), batches: cur.batches||[] };
+        const data = { name: $('e-name').value.trim(), brand: $('e-brand').value.trim(), category: $('e-cat').value, spec: $('e-spec').value.trim(), unit: $('e-unit').value.trim(), min: clampInt($('e-min').value, 1), price: Number($('e-price').value)||0, note: $('e-note').value.trim(), photo: curPhoto, batches: cur.batches||[] };
         if (!data.name) return alert('名称不能为空');
         const success = await saveItemToCloud({ ...cur, ...data });
         if (success) { closeSheet(); loadFromCloud(); }
@@ -853,7 +899,18 @@ footer{padding:20px 16px 30px;text-align:center}
           it.batches = it.batches.filter(x => x.qty > 0);
           await saveLogToCloud(it, 'out', outTotal, before, Math.max(0, before - outTotal), note, '');
         }
+        //打印和流水
+          $('btnLogs').addEventListener('click', () => {
+    const html = `<h2>出入库流水</h2>
+      <div class="log-empty">流水记录已保存在云端，您可以在 Supabase 后台查看，也可后续加入前端展示。</div>
+      <div class="actions"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">关闭</button></div>`;
+    openSheet(html);
+  });
 
+  $('btnPrint').addEventListener('click', () => {
+    alert('打印功能将在后续版本推出，请先使用浏览器的打印功能。');
+  });
+        
         // 保存物品到云端并刷新
         const ok = await saveItemToCloud(it);
         if (ok) { closeSheet(); loadFromCloud(); }
@@ -935,6 +992,32 @@ footer{padding:20px 16px 30px;text-align:center}
     return normalizeLoc({ room: $(`${prefix}-room`).value, area: $(`${prefix}-area`).value, shelf: $(`${prefix}-shelf`).value });
   }
 
+  /* ============ 扫码功能 ============ */
+  $('btnScan').addEventListener('click', () => {
+    const html = `<h2>扫码录入</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div style="text-align:center;margin-top:12px;color:var(--muted);font-size:13px;">请将条形码对准摄像头</div><div class="actions" style="margin-top:18px"><button type="button" class="btn ghost" id="scanCancel">取消</button></div>`;
+    openSheet(html, () => {
+      $('scanCancel').addEventListener('click', () => { stopScanner(); closeSheet(); });
+      startScanner();
+    });
+  });
+
+  let html5QrCode = null;
+  function startScanner() {
+    if (typeof Html5Qrcode === 'undefined') { alert('扫码组件加载失败，请刷新页面重试'); return; }
+    if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } }, (decodedText) => {
+      stopScanner(); closeSheet(); handleScannedBarcode(decodedText);
+    }, () => {});
+  }
+
+  function stopScanner() { if (html5QrCode && html5QrCode.isScanning) html5QrCode.stop().then(() => {}).catch(() => {}); }
+
+  function handleScannedBarcode(barcode) {
+    const exist = items.find(x => x.barcode === barcode);
+    if (exist) { if (confirm('已找到该条码对应物品：\n' + exist.name + '\n是否直接入库？')) openMoveSheet(exist, 'in'); }
+    else { openEditSheet(null); setTimeout(() => { const b = $('e-barcode'); if (b) b.value = barcode; }, 300); }
+  }
+  
   /* 启动 */
   checkSession();
 })();

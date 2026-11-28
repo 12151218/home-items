@@ -134,6 +134,12 @@ main{padding:10px 16px 0}
 .selectbox.on{background:var(--accent);border-color:var(--accent);}
 .selectbox.on::after{content:"";display:block;width:6px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);margin-bottom:2px;}
 
+.micwrap{display:flex;align-items:stretch;gap:6px}
+.micwrap .mw-input{flex:1;min-width:0}
+.micbtn{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:18px;cursor:pointer;padding:0 12px;border-radius:11px;font-family:inherit;transition:all .15s;min-width:44px;}
+.micbtn.rec{color:var(--danger);border-color:var(--danger);background:var(--danger-soft);animation:micpulse 1s infinite}
+@keyframes micpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+
 .empty{text-align:center;color:var(--muted);padding:60px 20px;font-size:14px;line-height:2}
 .fab{position:fixed;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-size:30px;line-height:1;font-weight:300;cursor:pointer;box-shadow:0 10px 24px rgba(59,130,246,.45);display:flex;align-items:center;justify-content:center;z-index:40;transition:transform .15s;}
 .fab:active{transform:scale(.92)}
@@ -666,16 +672,25 @@ footer{padding:20px 16px 30px;text-align:center}
   function closeSheet() { maskEl.classList.remove('show'); sheetEl.innerHTML = ''; }
   maskEl.addEventListener('click', e => { if (e.target === maskEl) closeSheet(); });
 
+  function attachMic(inputEl, btnEl) {
+    if (!btnEl) return; var SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR){ btnEl.style.display = 'none'; return; }
+    var rec = null, recording = false;
+    btnEl.addEventListener('click', function(){
+      if (recording && rec){ rec.stop(); return; }
+      try { rec = new SR(); rec.lang = 'zh-CN'; rec.interimResults = false; rec.maxAlternatives = 1; rec.onresult = function(ev){ var text = ''; for (var i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript; inputEl.value = (inputEl.value ? inputEl.value : '') + text; inputEl.dispatchEvent(new Event('input', { bubbles: true })); }; rec.onerror = function(){}; rec.onend = function(){ recording = false; btnEl.classList.remove('rec'); }; rec.start(); recording = true; btnEl.classList.add('rec'); } catch(e){}
+    });
+  }
+
   function openEditSheet(it) {
     const isEdit = !!it;
     const cur = it || { name:'', brand:'', category:'其他', spec:'', unit:'', min:1, price:'', warnDays:0, note:'', photo:'', barcode:'' };
     let curPhoto = cur.photo;
 
     const html = `<h2>${isEdit ? '编辑资料' : '添加物品'}</h2>
-      <div class="field"><label>名称 *</label><input id="e-name" value="${esc(cur.name)}"></div>
+      <div class="field"><label>名称 *</label><div class="micwrap"><input class="mw-input" id="e-name" value="${esc(cur.name)}"><button type="button" class="micbtn" id="e-nameMic">🎤</button></div></div>
       <div class="grid2"><div class="field"><label>品牌</label><input id="e-brand" value="${esc(cur.brand)}"></div><div class="field"><label>分类</label><select id="e-cat">${cats.map(c=>`<option value="${c}" ${cur.category===c?'selected':''}>${c}</option>`).join('')}</select></div></div>
-      <div class="field"><label>规格</label><input id="e-spec" value="${esc(cur.spec)}"></div>
-      <div class="field"><label>条形码编号</label><input id="e-barcode" value="${esc(cur.barcode)}" placeholder="可扫码填入"></div>
+      <div class="field"><label>规格</label><div class="micwrap"><input class="mw-input" id="e-spec" value="${esc(cur.spec)}"><button type="button" class="micbtn" id="e-specMic">🎤</button></div></div>
+      <div class="field"><label>条形码编号</label><div class="micwrap"><input class="mw-input" id="e-barcode" value="${esc(cur.barcode)}" placeholder="可扫码填入"><button type="button" class="micbtn" id="e-barcodeMic">🎤</button></div></div>
       <div class="grid3"><div class="field"><label>单位</label><input id="e-unit" value="${esc(cur.unit)}"></div><div class="field"><label>低库存提醒</label><input id="e-min" type="number" value="${cur.min}"></div><div class="field"><label>单价</label><input id="e-price" type="number" value="${cur.price}"></div></div>
       
       <div class="field">
@@ -685,13 +700,19 @@ footer{padding:20px 16px 30px;text-align:center}
           <button type="button" class="smallbtn" id="e-photoPick">拍照 / 相册</button>
           <button type="button" class="smallbtn" id="e-photoClear">清除</button>
         </div>
-        <input type="file" id="e-photoInput" accept="image/*" capture="environment" hidden>
+        <input type="file" id="e-photoInput" accept="image/*" hidden>
       </div>
       
-      <div class="field"><label>备注</label><textarea id="e-note">${esc(cur.note)}</textarea></div>
+      <div class="field"><label>备注</label><div class="micwrap"><textarea class="mw-input" id="e-note">${esc(cur.note)}</textarea><button type="button" class="micbtn" id="e-noteMic">🎤</button></div></div>
       <div class="actions"><button class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button class="btn primary" id="e-save">保存</button></div>`;
     
     openSheet(html, () => {
+      // 绑定语音
+      attachMic($('e-name'), $('e-nameMic'));
+      attachMic($('e-spec'), $('e-specMic'));
+      attachMic($('e-barcode'), $('e-barcodeMic'));
+      attachMic($('e-note'), $('e-noteMic'));
+
       const photoPrev = $('e-photoPrev'), photoInput = $('e-photoInput');
       const setPhoto = (p) => { curPhoto = p; if (p) { photoPrev.innerHTML = `<img src="${p}">`; photoPrev.classList.add('has'); } else { photoPrev.innerHTML = '<span>+</span>'; photoPrev.classList.remove('has'); } };
       photoPrev.addEventListener('click', () => photoInput.click());
@@ -736,6 +757,9 @@ footer{padding:20px 16px 30px;text-align:center}
       ${type === 'in' ? `
         <div class="sect" style="margin-top:0;padding-top:0;border-top:0">这批货的日期信息</div>
         <div class="grid2"><div class="field"><label>生产日期</label><input id="m-prod" type="date"></div><div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" placeholder="数值"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div></div>
+        <div class="quick" style="margin-top:-4px;margin-bottom:10px">
+          <button type="button" data-q="90">3个月</button><button type="button" data-q="180">6个月</button><button type="button" data-q="365">1年</button><button type="button" data-q="730">2年</button>
+        </div>
         <div class="grid2"><div class="field"><label>开封日期</label><input id="m-open" type="date"></div><div class="field"><label>开封后可用（天）</label><input id="m-openShelf" type="number" min="0" placeholder="可选"></div></div>
         <div class="field"><label>批次备注（可选）</label><input id="m-bnote" placeholder="例如：超市买的"></div>
         <div class="field"><label>存放位置</label>${locPickerHTML('m-loc', {})}</div>
@@ -751,7 +775,17 @@ footer{padding:20px 16px 30px;text-align:center}
 
     openSheet(html, () => {
       const amtEl = $('m-amount');
-      if (type === 'in') { bindLocPicker('m-loc', () => {}); }
+      if (type === 'in') { 
+        bindLocPicker('m-loc', () => {}); 
+        // 绑定保质期快捷选项
+        document.querySelectorAll('[data-q]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            let val = parseInt(btn.dataset.q);
+            if (val === 90 || val === 180) { $('m-shelf').value = (val/30); $('m-shelfUnit').value = '月'; }
+            else { $('m-shelf').value = (val/365); $('m-shelfUnit').value = '年'; }
+          });
+        });
+      }
       else { const manualEl = $('m-manual'); manualEl.addEventListener('click', () => { manualOut = !manualOut; manualEl.classList.toggle('on', manualOut); manualPick = {}; updatePreview(); }); }
 
       $('m-quick').innerHTML = [1,2,3,5,10].map(n => `<button type="button" data-q="${n}">${n}</button>`).join('');
@@ -844,11 +878,51 @@ footer{padding:20px 16px 30px;text-align:center}
         const e = batchExpiry(b); let dateLine;
         if (e) { const cls = e.days < 0 ? 'bad' : (e.days <= itemWarnDays(it) ? 'soon' : ''); const txt = e.days < 0 ? `已过期 ${-e.days} 天` : (e.days === 0 ? '今天到期' : `剩 ${e.days} 天`); dateLine = `${e.type === 'open' ? '开封到期' : '保质期至'} ${fmtDate(e.date)}，<b class="${cls}">${txt}</b>`; } else dateLine = '未填写保质期';
         const lp = locPath(b.loc);
-        return `<div class="batchrow"><span class="bq">${fmtInt(b.qty)}</span><div class="binfo"><div>第 ${i + 1} 批 · ${esc(it.unit)}</div><div class="bdate2">${dateLine}</div>${b.note ? `<div class="bnote2">备注：${esc(b.note)}</div>` : ''}<div class="bloc2">📍 ${lp ? esc(lp) : '未指定位置'}</div></div><button type="button" class="bdel" onclick="deleteBatch('${it.id}', '${b.id}')">删除</button></div>`;
+        return `<div class="batchrow"><span class="bq">${fmtInt(b.qty)}</span><div class="binfo"><div>第 ${i + 1} 批 · ${esc(it.unit)}</div><div class="bdate2">${dateLine}</div>${b.note ? `<div class="bnote2">备注：${esc(b.note)}</div>` : ''}<div class="bloc2">📍 ${lp ? esc(lp) : '未指定位置'}</div></div><button type="button" class="bdel" onclick="deleteBatch('${it.id}', '${b.id}')">删除</button><button type="button" class="bdel" onclick="editBatch('${it.id}', '${b.id}')">编辑</button></div>`;
       }).join('') : '<div class="log-empty" style="padding:18px 0">还没有批次</div>'}
-      <div class="actions" style="margin-top:18px"><button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">关闭</button></div>`;
+      <div class="actions" style="margin-top:18px">
+        <button type="button" class="btn ghost" onclick="editItem('${it.id}')">编辑物品</button>
+        <button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">关闭</button>
+      </div>`;
     openSheet(html);
   }
+
+  window.editItem = function(id) {
+    closeSheet();
+    const it = items.find(x => x.id === id);
+    if (it) openEditSheet(it);
+  };
+
+  window.editBatch = function(itemId, batchId) {
+    closeSheet();
+    const it = items.find(x => x.id === itemId);
+    if (!it) return;
+    const b = it.batches.find(x => x.id === batchId);
+    if (!b) return;
+
+    const html = `<h2>编辑批次信息</h2>
+      <div class="grid2"><div class="field"><label>数量</label><input id="eb-qty" type="number" value="${b.qty}"></div>
+      <div class="field"><label>生产日期</label><input id="eb-prod" type="date" value="${b.prodDate}"></div></div>
+      <div class="grid2"><div class="field"><label>保质期</label><input id="eb-shelf" type="number" value="${b.shelfValue}"></div>
+      <div class="field"><label>单位</label><select id="eb-unit"><option value="天" ${b.shelfUnit==='天'?'selected':''}>天</option><option value="月" ${b.shelfUnit==='月'?'selected':''}>月</option><option value="年" ${b.shelfUnit==='年'?'selected':''}>年</option></select></div></div>
+      <div class="field"><label>批次备注</label><input id="eb-note" value="${esc(b.note)}"></div>
+      <div class="field"><label>存放位置</label>${locPickerHTML('eb-loc', b.loc)}</div>
+      <div class="actions"><button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button type="button" class="btn primary" id="eb-save">保存</button></div>`;
+    
+    openSheet(html, () => {
+      bindLocPicker('eb-loc', () => {});
+      $('eb-save').addEventListener('click', async () => {
+        b.qty = clampInt($('eb-qty').value, 0);
+        b.prodDate = $('eb-prod').value;
+        b.shelfValue = clampInt($('eb-shelf').value, 0);
+        b.shelfUnit = $('eb-unit').value;
+        b.note = $('eb-note').value.trim();
+        b.loc = readLocPicker('eb-loc');
+        const ok = await saveItemToCloud(it); 
+        if (ok) { closeSheet(); loadFromCloud(); }
+      });
+    });
+  };
 
   window.deleteBatch = async function(itemId, batchId) {
     if (!confirm('确定要删除这个批次吗？')) return;

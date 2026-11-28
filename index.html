@@ -444,6 +444,8 @@ footer{padding:20px 16px 30px;text-align:center}
   var cloudSnapshot = { items: {}, logs: {} };
   var syncTimer = null;
   var syncing = false;
+  var lastSyncErr = '';
+  var lastSyncAt = 0;
 
 
   var DEFAULT_CATS = ['食品粮油','调味饮料','零食','纸品','清洁洗护','衣物家居','母婴用品','保健药品','其他'];
@@ -582,8 +584,9 @@ footer{padding:20px 16px 30px;text-align:center}
       if (logDel.length){ var rld = await sb.from('logs').delete().in('id', logDel); if (rld.error) syncErrs.push('删除流水：' + rld.error.message); }
 
       cloudSnapshot.items = curMap; cloudSnapshot.logs = logMap;
-      if (syncErrs.length){ console.error('云同步失败', syncErrs); alert('云端保存失败：' + syncErrs.join('；')); }
-    } catch(err){ console.error('云同步失败', err); alert('云端同步出错：' + (err.message || err)); } finally { syncing = false; }
+      if (syncErrs.length){ lastSyncErr = syncErrs.join('；'); console.error('云同步失败', syncErrs); }
+      else { lastSyncErr = ''; lastSyncAt = Date.now(); }
+    } catch(err){ lastSyncErr = (err && err.message) || String(err); console.error('云同步失败', err); } finally { syncing = false; }
   }
 
   async function uploadPhoto(dataUrl, itemId){
@@ -686,12 +689,23 @@ async function cloudFetch(){
     var html = '<h2>账号</h2>' +
       '<div class="mvcurrent"><span>已登录</span><b>' + esc(currentUser.email || '') + '</b></div>' +
       '<div class="preview">数据保存在云端，换设备登录同一账号即可看到相同清单。</div>' +
+      '<div class="preview" id="ac-diag" style="white-space:pre-wrap;line-height:1.6"></div>' +
       '<div class="actions" style="margin-top:12px"><button type="button" class="btn ghost" id="ac-migrate">把本地旧数据迁到云端</button><button type="button" class="btn danger" id="ac-logout">退出登录</button></div>' +
       '<div class="actions" style="margin-top:8px"><button type="button" class="btn primary" id="ac-close">关闭</button></div>';
     openSheet(html, function(){
       $('ac-close').addEventListener('click', closeSheet);
       $('ac-logout').addEventListener('click', async function(){ if (sb) await sb.auth.signOut(); });
       $('ac-migrate').addEventListener('click', migrateLocalToCloud);
+      var diag = $('ac-diag');
+      if (diag){
+        var total = items.length, withPhoto = items.filter(function(x){ return x.photo; }).length;
+        var lines = ['物品总数：' + total + '，带照片：' + withPhoto, '最近同步：' + (lastSyncAt ? new Date(lastSyncAt).toLocaleTimeString() : '尚未同步') + (lastSyncErr ? ('｜错误：' + lastSyncErr) : '')];
+        items.slice(0, 6).forEach(function(x){
+          var p = x.photo ? (x.photo.indexOf('data:') === 0 ? '本地图片(未上云)' : '云端:' + x.photo.slice(0, 34)) : '无照片';
+          lines.push('· ' + (x.name || '未命名') + ' — ' + p);
+        });
+        diag.textContent = lines.join(String.fromCharCode(10));
+      }
     });
   }
 

@@ -1092,7 +1092,7 @@ var SHELF_PRESETS = [
       '<div class="field"><label>单物品预警天数（0 = 使用全局 ' + meta.warnDays + ' 天）</label><input id="e-warn" type="number" step="1" min="0" value="' + (it && it.warnDays ? it.warnDays : 0) + '" inputmode="numeric"></div>' +
       '<div class="set-row" style="padding:10px 0"><div><div class="sr-label">置顶显示</div><div class="sr-sub">列表和分组内都会排在前面</div></div><div class="switch' + (it && it.pinned ? ' on' : '') + '" id="e-pin"></div></div>' +
       '<div class="sect">照片与备注</div>' +
-      '<div class="field"><label>物品照片</label><div class="photo-row"><div class="photo-preview' + (curPhoto ? ' has' : '') + '" id="e-photoPrev">' + (curPhoto ? '<img src="' + curPhoto + '" alt="">' : '<span>+</span>') + '</div><button type="button" class="smallbtn" id="e-photoPick">拍照 / 相册</button><button type="button" class="smallbtn" id="e-photoClear">清除</button></div><input type="file" id="e-photoInput" accept="image/*" hidden></div>' +
+      '<div class="field"><label>物品照片</label><div class="photo-row"><div class="photo-preview' + (curPhoto ? ' has' : '') + '" id="e-photoPrev">' + (curPhoto ? '<img src="' + curPhoto + '" alt="">' : '<span>+</span>') + '</div><button type="button" class="smallbtn" id="e-photoCameraBtn">拍照</button><button type="button" class="smallbtn" id="e-photoPick">相册</button><button type="button" class="smallbtn" id="e-photoClear">清除</button></div><input type="file" id="e-photoInput" accept="image/*" hidden><input type="file" id="e-photoCamera" accept="image/*" capture="environment" hidden></div>' +
       '<div class="field"><label>备注</label><div class="micwrap"><textarea class="mw-input" id="e-note" placeholder="例如：孩子够不到的位置">' + esc(it ? it.note : '') + '</textarea><button type="button" class="micbtn" id="e-noteMic">🎤</button></div></div>' +
       (it ? '' : '<div class="preview">新建物品后库存为 0，请用「入库」登记第一批货。</div>') +
       '<div class="actions">' + (it ? '<button type="button" class="btn danger" id="e-del">删除</button>' : '') + '<button type="button" class="btn ghost" id="e-cancel">取消</button><button type="button" class="btn primary" id="e-save">保存</button></div>';
@@ -1106,10 +1106,14 @@ var SHELF_PRESETS = [
       attachMic(nameEl, $('e-nameMic')); attachMic(specEl, $('e-specMic')); attachMic(noteEl, $('e-noteMic'));
       pinEl.addEventListener('click', function(){ pinned = !pinned; pinEl.classList.toggle('on', pinned); });
       function setPhoto(p){ curPhoto = p; if (p){ photoPrev.innerHTML = '<img src="' + p + '" alt="">'; photoPrev.classList.add('has'); } else { photoPrev.innerHTML = '<span>+</span>'; photoPrev.classList.remove('has'); } }
-      photoPrev.addEventListener('click', function(){ photoInput.click(); });
+      var cameraInput = $('e-photoCamera');
+      function handlePhotoFile(e){ var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; compressImage(f, { maxSize: 700, targetBytes: 20 * 1024 }).then(setPhoto).catch(function(){ alert('照片处理失败'); }); }
+      photoPrev.addEventListener('click', function(){ cameraInput.click(); });
+      $('e-photoCameraBtn').addEventListener('click', function(){ cameraInput.click(); });
       $('e-photoPick').addEventListener('click', function(){ photoInput.click(); });
       $('e-photoClear').addEventListener('click', function(){ setPhoto(''); });
-      photoInput.addEventListener('change', function(e){ var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; compressImage(f, { maxSize: 700, targetBytes: 20 * 1024 }).then(setPhoto).catch(function(){ alert('照片处理失败'); }); });
+      photoInput.addEventListener('change', handlePhotoFile);
+      cameraInput.addEventListener('change', handlePhotoFile);
       $('e-cancel').addEventListener('click', closeSheet);
       if (it) { $('e-del').addEventListener('click', function(){ if (!confirm('确定删除这个物品吗？它的所有批次也会一并删除。')) return; items = items.filter(function(x){ return x.id !== it.id; }); save(); closeSheet(); render(); }); }
       $('e-save').addEventListener('click', async function(){

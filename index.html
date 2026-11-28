@@ -545,7 +545,7 @@ footer{padding:20px 16px 30px;text-align:center}
 
   function itemToRow(it){
     return { id: it.id, user_id: currentUser.id, name: it.name, brand: it.brand, category: it.category,
-      spec: it.spec, unit: it.unit, min_stock: it.min, note: it.note, photo_url: it.photo,
+      spec: it.spec, unit: it.unit, min_stock: it.min, note: it.note, photo_url: it.photo || it.photo_url || '',
       price: it.price, pinned: it.pinned, warn_days: it.warnDays, barcode: it.barcode, batches: it.batches };
   }
   function logToRow(l){
@@ -585,20 +585,27 @@ footer{padding:20px 16px 30px;text-align:center}
   }
 
   async function uploadPhoto(dataUrl, itemId){
-    if (!sb || !currentUser) throw new Error('未登录');
+    if (!sb || !currentUser) throw new Error('未登录，请先登录');
+    if (!dataUrl || dataUrl.indexOf('data:') !== 0) throw new Error('图片数据无效');
     var parts = String(dataUrl).split(',');
     var mm = /data:(.*?);/.exec(parts[0]); var mime = mm ? mm[1] : 'image/jpeg';
-    var b64 = parts[1] || ''; var bin = atob(b64); var arr = new Uint8Array(bin.length);
+    if (mime.indexOf('heic') !== -1 || mime.indexOf('heif') !== -1) throw new Error('这张是手机 HEIC 格式，请换用 JPG 照片，或在手机相机设置里开启「兼容/最兼容」格式');
+    var b64 = parts[1] || ''; if (!b64) throw new Error('图片内容为空');
+    var bin; try { bin = atob(b64); } catch(e){ throw new Error('图片解析失败，请重选一次'); }
+    var arr = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     var blob = new Blob([arr], { type: mime });
+    if (!blob.size) throw new Error('图片内容为空');
     var ext = mime === 'image/png' ? 'png' : 'jpg';
     var path = currentUser.id + '/' + (itemId || uid()) + '.' + ext;
-    var up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: mime, upsert: true });
+    var up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: mime, upsert: true, cacheControl: '3600' });
     if (up.error) throw up.error;
-    return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+    var pub = sb.storage.from(BUCKET).getPublicUrl(path);
+    var publicUrl = pub && pub.data && pub.data.publicUrl;
+    if (!publicUrl) throw new Error('获取图片地址失败');
+    return publicUrl;
   }
-
-  async function cloudFetch(){
+async function cloudFetch(){
     if (!sb || !currentUser) return;
     var ri = await sb.from('items').select('*'); if (ri.error) throw ri.error;
     var rl = await sb.from('logs').select('*'); if (rl.error) throw rl.error;
@@ -970,10 +977,13 @@ footer{padding:20px 16px 30px;text-align:center}
     var qualities = [0.7, 0.58, 0.45, 0.35, 0.25];
     function base64Bytes(dataUrl){ var idx = dataUrl.indexOf(","); var b64 = idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl; return Math.round(b64.length * 3 / 4); }
     return new Promise(function(resolve, reject){
+      if (!file || !file.type || file.type.indexOf("image/") !== 0){ reject(new Error("请选择图片文件")); return; }
+      if (file.type.indexOf("heic") !== -1 || file.type.indexOf("heif") !== -1){ reject(new Error("HEIC 格式暂不支持，请换 JPG 照片")); return; }
       var url = URL.createObjectURL(file); var img = new Image();
       img.onload = function(){
         try {
           var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h){ URL.revokeObjectURL(url); reject(new Error("图片尺寸异常，请重选")); return; }
           var scale = Math.min(1, maxSize / Math.max(w, h));
           var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
           var best = null, bestBytes = Infinity;
@@ -983,18 +993,20 @@ footer{padding:20px 16px 30px;text-align:center}
             for (var qi = 0; qi < qualities.length; qi++){
               var dataUrl = canvas.toDataURL("image/jpeg", qualities[qi]);
               var bytes = base64Bytes(dataUrl);
-              if (bytes < bestBytes){ bestBytes = bytes; best = dataUrl; }
+              if (dataUrl && bytes < bestBytes){ bestBytes = bytes; best = dataUrl; }
               if (bytes <= targetBytes){ URL.revokeObjectURL(url); resolve(dataUrl); return; }
             }
             cw = Math.max(1, Math.round(cw * 0.8)); ch = Math.max(1, Math.round(ch * 0.8));
           }
-          URL.revokeObjectURL(url); resolve(best);
+          URL.revokeObjectURL(url);
+          if (best) resolve(best); else reject(new Error("图片压缩失败，请重选"));
         } catch(err){ URL.revokeObjectURL(url); reject(err); }
       };
-      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error("图片读取失败")); }; img.src = url;
+      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error("图片读取失败，请换一张试试")); }; img.src = url;
     });
   }
-  function compressDataUrl(dataUrl, opts){
+
+function compressDataUrl(dataUrl, opts){
     opts = opts || {};
     var targetBytes = opts.targetBytes || 20 * 1024;
     var maxSize = opts.maxSize || 700;
@@ -1005,6 +1017,7 @@ footer{padding:20px 16px 30px;text-align:center}
       img.onload = function(){
         try {
           var w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
+          if (!w || !h){ reject(new Error("图片尺寸异常")); return; }
           var scale=Math.min(1, maxSize/Math.max(w,h));
           var cw=Math.max(1,Math.round(w*scale)), ch=Math.max(1,Math.round(h*scale));
           var best=null, bestBytes=Infinity;
@@ -1013,15 +1026,32 @@ footer{padding:20px 16px 30px;text-align:center}
             var ctx=canvas.getContext("2d"); ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,cw,ch); ctx.drawImage(img,0,0,cw,ch);
             for (var qi=0; qi<qualities.length; qi++){
               var d=canvas.toDataURL("image/jpeg", qualities[qi]); var bytes=base64Bytes(d);
-              if (bytes<bestBytes){bestBytes=bytes;best=d;}
+              if (d && bytes<bestBytes){bestBytes=bytes;best=d;}
               if (bytes<=targetBytes){ resolve(d); return; }
             }
             cw=Math.max(1,Math.round(cw*0.8)); ch=Math.max(1,Math.round(ch*0.8));
           }
-          resolve(best);
+          if (best) resolve(best); else reject(new Error("图片压缩失败"));
         } catch(err){ reject(err); }
       };
-      img.onerror=function(){ reject(new Error("图片读取失败")); }; img.src=dataUrl;
+      img.onerror=function(){ reject(new Error("图片读取失败，请换一张试试")); }; img.src=dataUrl;
+    });
+  }
+
+var SHELF_PRESETS = [
+    { v: 3, u: '月', label: '3个月' },
+    { v: 6, u: '月', label: '6个月' },
+    { v: 1, u: '年', label: '1年' },
+    { v: 2, u: '年', label: '2年' }
+  ];
+  function fillShelfQuick(boxId, inputId, selectId){
+    var box = $(boxId); if (!box) return;
+    box.innerHTML = SHELF_PRESETS.map(function(p){
+      return '<button type="button" data-v="' + p.v + '" data-u="' + p.u + '">' + p.label + '</button>';
+    }).join('');
+    box.addEventListener('click', function(e){
+      var b = e.target.closest('[data-v]'); if (!b) return;
+      $(inputId).value = b.dataset.v; $(selectId).value = b.dataset.u;
     });
   }
 
@@ -1062,7 +1092,7 @@ footer{padding:20px 16px 30px;text-align:center}
       '<div class="field"><label>单物品预警天数（0 = 使用全局 ' + meta.warnDays + ' 天）</label><input id="e-warn" type="number" step="1" min="0" value="' + (it && it.warnDays ? it.warnDays : 0) + '" inputmode="numeric"></div>' +
       '<div class="set-row" style="padding:10px 0"><div><div class="sr-label">置顶显示</div><div class="sr-sub">列表和分组内都会排在前面</div></div><div class="switch' + (it && it.pinned ? ' on' : '') + '" id="e-pin"></div></div>' +
       '<div class="sect">照片与备注</div>' +
-      '<div class="field"><label>物品照片</label><div class="photo-row"><div class="photo-preview' + (curPhoto ? ' has' : '') + '" id="e-photoPrev">' + (curPhoto ? '<img src="' + curPhoto + '" alt="">' : '<span>+</span>') + '</div><button type="button" class="smallbtn" id="e-photoPick">拍照 / 相册</button><button type="button" class="smallbtn" id="e-photoClear">清除</button></div><input type="file" id="e-photoInput" accept="image/*" capture="environment" hidden></div>' +
+      '<div class="field"><label>物品照片</label><div class="photo-row"><div class="photo-preview' + (curPhoto ? ' has' : '') + '" id="e-photoPrev">' + (curPhoto ? '<img src="' + curPhoto + '" alt="">' : '<span>+</span>') + '</div><button type="button" class="smallbtn" id="e-photoPick">拍照 / 相册</button><button type="button" class="smallbtn" id="e-photoClear">清除</button></div><input type="file" id="e-photoInput" accept="image/*" hidden></div>' +
       '<div class="field"><label>备注</label><div class="micwrap"><textarea class="mw-input" id="e-note" placeholder="例如：孩子够不到的位置">' + esc(it ? it.note : '') + '</textarea><button type="button" class="micbtn" id="e-noteMic">🎤</button></div></div>' +
       (it ? '' : '<div class="preview">新建物品后库存为 0，请用「入库」登记第一批货。</div>') +
       '<div class="actions">' + (it ? '<button type="button" class="btn danger" id="e-del">删除</button>' : '') + '<button type="button" class="btn ghost" id="e-cancel">取消</button><button type="button" class="btn primary" id="e-save">保存</button></div>';
@@ -1136,9 +1166,10 @@ footer{padding:20px 16px 30px;text-align:center}
   }
 
   function openBatchEditSheet(it, b, done){
-    var html = '<h2>编辑批次</h2><div class="grid2"><div class="field"><label>生产日期</label><input id="be-prod" type="date" value="' + esc(b.prodDate) + '"></div><div class="field"><label>保质期</label><div class="inline"><input id="be-shelf" type="number" min="0" step="1" value="' + (b.shelfValue || '') + '" inputmode="numeric"><select id="be-shelfUnit"><option value="天"' + (b.shelfUnit === '天' ? ' selected' : '') + '>天</option><option value="月"' + (b.shelfUnit === '月' ? ' selected' : '') + '>月</option><option value="年"' + (b.shelfUnit === '年' ? ' selected' : '') + '>年</option></select></div></div></div><div class="grid2"><div class="field"><label>开封日期</label><input id="be-open" type="date" value="' + esc(b.openDate) + '"></div><div class="field"><label>开封后可用（天）</label><input id="be-openShelf" type="number" min="0" step="1" value="' + (b.openShelfDays || '') + '" inputmode="numeric"></div></div><div class="field"><label>数量（' + esc(it.unit) + '）</label><input id="be-qty" type="number" min="0" step="1" value="' + fmtInt(b.qty) + '" inputmode="numeric"></div><div class="field"><label>批次备注</label><div class="micwrap"><input class="mw-input" id="be-note" placeholder="例如：超市买的 / 网购囤的" value="' + esc(b.note || '') + '" maxlength="40"><button type="button" class="micbtn" id="be-noteMic">🎤</button></div></div><div class="field"><label>存放位置</label>' + locPickerHTML('be-loc', b.loc) + '</div><div class="actions"><button type="button" class="btn ghost" id="be-cancel">取消</button><button type="button" class="btn primary" id="be-save">保存</button></div>';
+    var html = '<h2>编辑批次</h2><div class="grid2"><div class="field"><label>生产日期</label><input id="be-prod" type="date" value="' + esc(b.prodDate) + '"></div><div class="field"><label>保质期</label><div class="inline"><input id="be-shelf" type="number" min="0" step="1" value="' + (b.shelfValue || '') + '" inputmode="numeric"><select id="be-shelfUnit"><option value="天"' + (b.shelfUnit === '天' ? ' selected' : '') + '>天</option><option value="月"' + (b.shelfUnit === '月' ? ' selected' : '') + '>月</option><option value="年"' + (b.shelfUnit === '年' ? ' selected' : '') + '>年</option></select></div></div>' + '<div class="quick" id="be-shelfQuick"></div>' + '<div class="grid2"><div class="field"><label>开封日期</label><input id="be-open" type="date" value="' + esc(b.openDate) + '"></div><div class="field"><label>开封后可用（天）</label><input id="be-openShelf" type="number" min="0" step="1" value="' + (b.openShelfDays || '') + '" inputmode="numeric"></div></div><div class="field"><label>数量（' + esc(it.unit) + '）</label><input id="be-qty" type="number" min="0" step="1" value="' + fmtInt(b.qty) + '" inputmode="numeric"></div><div class="field"><label>批次备注</label><div class="micwrap"><input class="mw-input" id="be-note" placeholder="例如：超市买的 / 网购囤的" value="' + esc(b.note || '') + '" maxlength="40"><button type="button" class="micbtn" id="be-noteMic">🎤</button></div></div><div class="field"><label>存放位置</label>' + locPickerHTML('be-loc', b.loc) + '</div><div class="actions"><button type="button" class="btn ghost" id="be-cancel">取消</button><button type="button" class="btn primary" id="be-save">保存</button></div>';
     openSheet(html, function(){
       bindIntInput($('be-shelf')); bindIntInput($('be-openShelf')); bindIntInput($('be-qty')); attachMic($('be-note'), $('be-noteMic')); bindLocPicker('be-loc');
+      fillShelfQuick('be-shelfQuick','be-shelf','be-shelfUnit');
       $('be-cancel').addEventListener('click', function(){ closeSheet(); });
       $('be-save').addEventListener('click', function(){ b.prodDate = $('be-prod').value; b.shelfValue = clampInt($('be-shelf').value, 0); b.shelfUnit = $('be-shelfUnit').value; b.openDate = $('be-open').value; b.openShelfDays = clampInt($('be-openShelf').value, 0); b.qty = clampInt($('be-qty').value, 0); b.note = $('be-note').value.trim(); b.loc = readLocPicker('be-loc'); rememberLoc(b.loc); save(); closeSheet(); if (done) done(); });
     });
@@ -1161,13 +1192,13 @@ footer{padding:20px 16px 30px;text-align:center}
     var sortedBatches = it.batches.slice().sort(function(x, y){ var ex = batchExpiry(x), ey = batchExpiry(y); return (ex ? ex.date.getTime() : Infinity) - (ey ? ey.date.getTime() : Infinity); });
 
     var html = '<h2>' + (type === 'in' ? '入库登记' : '出库登记') + '</h2><div class="movehead">' + thumb + '<div class="mvmeta"><div class="mvname">' + esc(it.name) + '</div><div class="mvsub">' + esc(it.category) + (it.brand ? ' · ' + esc(it.brand) : '') + '</div></div></div><div class="seg"><button type="button" class="' + (type === 'in' ? 'on in' : '') + '" id="m-in">入库 +</button><button type="button" class="' + (type === 'out' ? 'on out' : '') + '" id="m-out">出库 -</button></div>' +
-      (type === 'in' ? '<div class="sect" style="margin-top:0;padding-top:0;border-top:0">这批货的日期信息</div><div class="grid2"><div class="field"><label>生产日期</label><input id="m-prod" type="date"></div><div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" step="1" placeholder="数值" inputmode="numeric"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div></div><div class="grid2"><div class="field"><label>开封日期</label><input id="m-open" type="date"></div><div class="field"><label>开封后可用（天）</label><input id="m-openShelf" type="number" min="0" step="1" placeholder="可选" inputmode="numeric"></div></div><div class="field"><label>批次备注（可选）</label><div class="micwrap"><input class="mw-input" id="m-bnote" placeholder="例如：超市买的 / 网购囤的" maxlength="40"><button type="button" class="micbtn" id="m-bnoteMic">🎤</button></div></div><div class="field"><label>存放位置（三级）</label>' + locPickerHTML('m-loc', {}) + '</div>' :
+      (type === 'in' ? '<div class="sect" style="margin-top:0;padding-top:0;border-top:0">这批货的日期信息</div><div class="grid2"><div class="field"><label>生产日期</label><input id="m-prod" type="date"></div><div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" step="1" placeholder="数值" inputmode="numeric"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div>' + '<div class="quick" id="m-shelfQuick"></div>' + '<div class="grid2"><div class="field"><label>开封日期</label><input id="m-open" type="date"></div><div class="field"><label>开封后可用（天）</label><input id="m-openShelf" type="number" min="0" step="1" placeholder="可选" inputmode="numeric"></div></div><div class="field"><label>批次备注（可选）</label><div class="micwrap"><input class="mw-input" id="m-bnote" placeholder="例如：超市买的 / 网购囤的" maxlength="40"><button type="button" class="micbtn" id="m-bnoteMic">🎤</button></div></div><div class="field"><label>存放位置（三级）</label>' + locPickerHTML('m-loc', {}) + '</div>' :
       '<div class="set-row" style="padding:6px 0 12px"><div><div class="sr-label">手动选择批次</div><div class="sr-sub">默认先进先出，开启后可指定扣减哪些批次</div></div><div class="switch" id="m-manual"></div></div>') +
       '<div class="field" style="margin-bottom:4px"><label>本次数量（整数）</label><input id="m-amount" type="number" step="1" min="1" value="1" inputmode="numeric"></div><div class="quick" id="m-quick"></div><div id="m-preview"></div><div id="m-pick"></div><div class="field" style="margin-top:12px"><label>备注（可选）</label><div class="micwrap"><input class="mw-input" id="m-note" placeholder="例如：超市采购 / 用完一瓶" maxlength="40"><button type="button" class="micbtn" id="m-noteMic">🎤</button></div></div><div class="actions"><button type="button" class="btn ghost" id="m-cancel">取消</button><button type="button" class="btn ' + (type === 'in' ? 'inbtn' : 'outbtn') + '" id="m-confirm">' + (type === 'in' ? '确认入库' : '确认出库') + '</button></div>';
 
     openSheet(html, function(){
       var amtEl = $('m-amount');
-      if (type === 'in'){ bindLocPicker('m-loc', function(){}); attachMic($('m-bnote'), $('m-bnoteMic')); bindIntInput($('m-shelf')); bindIntInput($('m-openShelf')); }
+      if (type === 'in'){ bindLocPicker('m-loc', function(){}); attachMic($('m-bnote'), $('m-bnoteMic')); bindIntInput($('m-shelf')); bindIntInput($('m-openShelf')); fillShelfQuick('m-shelfQuick','m-shelf','m-shelfUnit'); }
       else { var manualEl = $('m-manual'); manualEl.addEventListener('click', function(){ manualOut = !manualOut; manualEl.classList.toggle('on', manualOut); manualPick = {}; updatePreview(); }); }
       attachMic($('m-note'), $('m-noteMic'));
       $('m-quick').innerHTML = [1,2,3,5,10].map(function(n){ return '<button type="button" data-q="' + n + '">' + n + '</button>'; }).join('');
@@ -1638,5 +1669,3 @@ function parseCSV(text){
 </script>
 </body>
 </html>
-
-

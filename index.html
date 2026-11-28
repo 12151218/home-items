@@ -569,19 +569,21 @@ footer{padding:20px 16px 30px;text-align:center}
         }
       });
       Object.keys(cloudSnapshot.items).forEach(function(id){ if (!curMap[id]) toDelete.push(id); });
-      if (toUpsert.length) await sb.from('items').upsert(toUpsert);
-      if (toDelete.length) await sb.from('items').delete().in('id', toDelete);
+      var syncErrs = [];
+      if (toUpsert.length){ var ri = await sb.from('items').upsert(toUpsert); if (ri.error) syncErrs.push('物品：' + ri.error.message); }
+      if (toDelete.length){ var rd = await sb.from('items').delete().in('id', toDelete); if (rd.error) syncErrs.push('删除物品：' + rd.error.message); }
 
       var logMap = {};
       logs.forEach(function(l){ logMap[l.id] = JSON.stringify(logToRow(l)); });
       var logUpsert = [];
       logs.forEach(function(l){ if (!cloudSnapshot.logs[l.id] || cloudSnapshot.logs[l.id] !== logMap[l.id]) logUpsert.push(logToRow(l)); });
-      if (logUpsert.length) await sb.from('logs').upsert(logUpsert);
+      if (logUpsert.length){ var rl = await sb.from('logs').upsert(logUpsert); if (rl.error) syncErrs.push('流水：' + rl.error.message); }
       var logDel = Object.keys(cloudSnapshot.logs).filter(function(id){ return !logMap[id]; });
-      if (logDel.length) await sb.from('logs').delete().in('id', logDel);
+      if (logDel.length){ var rld = await sb.from('logs').delete().in('id', logDel); if (rld.error) syncErrs.push('删除流水：' + rld.error.message); }
 
       cloudSnapshot.items = curMap; cloudSnapshot.logs = logMap;
-    } catch(err){ console.error('云同步失败', err); } finally { syncing = false; }
+      if (syncErrs.length){ console.error('云同步失败', syncErrs); alert('云端保存失败：' + syncErrs.join('；')); }
+    } catch(err){ console.error('云同步失败', err); alert('云端同步出错：' + (err.message || err)); } finally { syncing = false; }
   }
 
   async function uploadPhoto(dataUrl, itemId){

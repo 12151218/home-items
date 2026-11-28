@@ -676,35 +676,68 @@ footer{padding:20px 16px 30px;text-align:center}
     if (!btnEl) return; 
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition; 
     
-    // 如果不支持浏览器原生语音识别（手机上常见）
+    // 如果不支持浏览器原生语音识别
     if (!SR){ 
-      btnEl.textContent = '⌨️'; // 把麦克风图标换成键盘图标提示用户
+      btnEl.textContent = '⌨️'; 
       btnEl.title = '请点击输入框，使用系统输入法自带的语音功能';
       btnEl.addEventListener('click', function(){
-        inputEl.focus(); // 聚焦输入框，调起手机原生键盘
+        inputEl.focus();
         alert('您的浏览器不支持内置语音识别。\n请点击输入框，在弹出的手机键盘上使用自带的语音（麦克风）按键进行输入。');
       });
       return; 
     }
     
     var rec = null, recording = false;
-    btnEl.addEventListener('click', function(){
-      if (recording && rec){ rec.stop(); return; }
+    btnEl.addEventListener('click', function(e){
+      e.preventDefault(); // 防止点击按钮触发其他默认行为
+      
+      // 关键修复：在手机上，必须先让输入框聚焦，才能调起麦克风权限
+      inputEl.focus(); 
+
+      if (recording && rec){ 
+        rec.stop(); 
+        return; 
+      }
+      
       try { 
-        rec = new SR(); rec.lang = 'zh-CN'; rec.interimResults = false; rec.maxAlternatives = 1; 
+        rec = new SR(); 
+        rec.lang = 'zh-CN'; 
+        rec.interimResults = false; 
+        rec.maxAlternatives = 1; 
+        
+        rec.onstart = function() {
+          btnEl.classList.add('rec');
+          btnEl.textContent = '🔴'; 
+          inputEl.placeholder = '请说话...';
+        };
+
         rec.onresult = function(ev){ 
           var text = ''; 
           for (var i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript; 
+          // 确保输入框里的内容是追加的
           inputEl.value = (inputEl.value ? inputEl.value : '') + text; 
           inputEl.dispatchEvent(new Event('input', { bubbles: true })); 
         }; 
-        rec.onerror = function(){}; 
-        rec.onend = function(){ recording = false; btnEl.classList.remove('rec'); btnEl.textContent = '🎤'; }; 
+
+        rec.onerror = function(err){ 
+          console.error('语音识别错误:', err);
+          if (err.error === 'not-allowed') {
+            alert('麦克风权限被拒绝，请在手机设置中允许浏览器使用麦克风。');
+          }
+        }; 
+
+        rec.onend = function(){ 
+          recording = false; 
+          btnEl.classList.remove('rec'); 
+          btnEl.textContent = '🎤'; 
+          inputEl.placeholder = ''; 
+        }; 
+
         rec.start(); 
         recording = true; 
-        btnEl.classList.add('rec');
-        btnEl.textContent = '🔴'; // 录音中变红
-      } catch(e){}
+      } catch(e){
+        alert('语音启动失败，请稍后重试。');
+      }
     });
   }
 

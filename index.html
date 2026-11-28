@@ -623,11 +623,44 @@ footer{padding:20px 16px 30px;text-align:center}
     const isSel = state.selectedIds.includes(it.id);
     const thumb = it.photo ? `<div class="thumb"><img src="${it.photo}"></div>` : `<div class="thumb">${ICONS[it.category]||'物'}</div>`;
     const sel = state.selecting ? `<div class="selectbox ${isSel?'on':''}" data-act="toggle-select" data-id="${it.id}"></div>` : '';
+
+    // 生成批次明细 HTML
+    let batchHtml = '';
+    if (it.batches.length) {
+      batchHtml = '<div class="batchlist">' + it.batches.map(b => {
+        const e = batchExpiry(b);
+        let dateTxt, cls = '';
+        if (e) {
+          if (e.days < 0) { dateTxt = `已过期 ${-e.days} 天`; cls = 'bad'; }
+          else if (e.days === 0) { dateTxt = '今天到期'; cls = 'bad'; }
+          else if (e.days <= itemWarnDays(it)) { dateTxt = `剩 ${e.days} 天`; cls = 'soon'; }
+          else { dateTxt = `剩 ${e.days} 天`; }
+        } else { dateTxt = '未填保质期'; }
+        
+        const lp = locPath(b.loc);
+        return `<div class="batchitem">
+          <span class="bqty">${fmtInt(b.qty)}</span><span class="bunit">${esc(it.unit)}</span>
+          <span class="bdate ${cls}">${e ? fmtDate(e.date) : ''} ${dateTxt}</span>
+          ${lp ? `<span class="bloc">${esc(lp)}</span>` : ''}
+        </div>`;
+      }).join('') + '</div>';
+    }
+
     return `<div class="card ${u.expired?'expired':(u.soon?'low':'')}" data-id="${it.id}">
-      <div class="cardmain">${sel}${thumb}<div class="info"><div class="row1"><span class="name">${esc(it.name)}</span><span class="spec">${esc(it.spec)}</span></div>
-      <div class="tags"><span class="tag cat">${it.category}</span>${u.expired?'<span class="tag bad">含过期</span>':(u.soon?'<span class="tag soon">临期</span>':'')}</div></div></div>
-      <div class="row2"><div class="stockbox"><span class="stocknum">${fmtInt(totalQty(it))}</span><span class="stockunit">合计 ${it.unit}</span></div>
-      <div class="spacer"></div>${state.selecting?'':`<button class="actbtn in" data-act="move" data-type="in">入库</button><button class="actbtn out" data-act="move" data-type="out">出库</button><button class="linkbtn" data-act="detail">详情</button>`}</div></div>`;
+      <div class="cardmain">
+        ${sel}${thumb}
+        <div class="info">
+          <div class="row1"><span class="name">${esc(it.name)}</span><span class="spec">${esc(it.spec)}</span></div>
+          <div class="tags"><span class="tag cat">${it.category}</span>${u.expired?'<span class="tag bad">含过期</span>':(u.soon?'<span class="tag soon">临期</span>':'')}</div>
+        </div>
+      </div>
+      ${batchHtml}
+      <div class="row2">
+        <div class="stockbox"><span class="stocknum">${fmtInt(totalQty(it))}</span><span class="stockunit">合计 ${it.unit}</span></div>
+        <div class="spacer"></div>
+        ${state.selecting?'':`<button class="actbtn in" data-act="move" data-type="in">入库</button><button class="actbtn out" data-act="move" data-type="out">出库</button><button class="linkbtn" data-act="detail">详情</button>`}
+      </div>
+    </div>`;
   }
   
   function crowHTML(it) {

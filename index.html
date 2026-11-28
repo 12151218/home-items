@@ -690,7 +690,7 @@ footer{padding:20px 16px 30px;text-align:center}
       <div class="field"><label>名称 *</label><div class="micwrap"><input class="mw-input" id="e-name" value="${esc(cur.name)}"><button type="button" class="micbtn" id="e-nameMic">🎤</button></div></div>
       <div class="grid2"><div class="field"><label>品牌</label><input id="e-brand" value="${esc(cur.brand)}"></div><div class="field"><label>分类</label><select id="e-cat">${cats.map(c=>`<option value="${c}" ${cur.category===c?'selected':''}>${c}</option>`).join('')}</select></div></div>
       <div class="field"><label>规格</label><div class="micwrap"><input class="mw-input" id="e-spec" value="${esc(cur.spec)}"><button type="button" class="micbtn" id="e-specMic">🎤</button></div></div>
-      <div class="field"><label>条形码编号</label><div class="micwrap"><input class="mw-input" id="e-barcode" value="${esc(cur.barcode)}" placeholder="可扫码填入"><button type="button" class="micbtn" id="e-barcodeMic">🎤</button></div></div>
+      <div class="field"><label>条形码编号</label><div class="micwrap"><input class="mw-input" id="e-barcode" value="${esc(cur.barcode)}" placeholder="可扫码填入"><button type="button" class="micbtn" id="e-barcodeScan">📷</button><button type="button" class="micbtn" id="e-barcodeMic">🎤</button></div></div>
       <div class="grid3"><div class="field"><label>单位</label><input id="e-unit" value="${esc(cur.unit)}"></div><div class="field"><label>低库存提醒</label><input id="e-min" type="number" value="${cur.min}"></div><div class="field"><label>单价</label><input id="e-price" type="number" value="${cur.price}"></div></div>
       
       <div class="field">
@@ -711,6 +711,22 @@ footer{padding:20px 16px 30px;text-align:center}
       attachMic($('e-name'), $('e-nameMic'));
       attachMic($('e-spec'), $('e-specMic'));
       attachMic($('e-barcode'), $('e-barcodeMic'));
+            // 绑定弹窗内的扫码
+      $('e-barcodeScan').addEventListener('click', () => {
+        const scanHtml = `<h2>扫码录入</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div class="actions" style="margin-top:20px"><button type="button" class="btn ghost" id="scanCancelBtn">取消</button></div>`;
+        openSheet(scanHtml, () => {
+          $('scanCancelBtn').addEventListener('click', () => { if(html5QrCode) html5QrCode.stop(); openEditSheet(cur); }); // 取消返回原来的编辑框
+          if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
+          html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+            html5QrCode.stop();
+            openEditSheet(cur); // 重新打开编辑框
+            setTimeout(() => { 
+              const b = $('e-barcode'); 
+              if (b) b.value = text; 
+            }, 300);
+          });
+        });
+      });
       attachMic($('e-note'), $('e-noteMic'));
 
       const photoPrev = $('e-photoPrev'), photoInput = $('e-photoInput');

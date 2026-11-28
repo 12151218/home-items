@@ -672,12 +672,39 @@ footer{padding:20px 16px 30px;text-align:center}
   function closeSheet() { maskEl.classList.remove('show'); sheetEl.innerHTML = ''; }
   maskEl.addEventListener('click', e => { if (e.target === maskEl) closeSheet(); });
 
-  function attachMic(inputEl, btnEl) {
-    if (!btnEl) return; var SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR){ btnEl.style.display = 'none'; return; }
+   function attachMic(inputEl, btnEl) {
+    if (!btnEl) return; 
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition; 
+    
+    // 如果不支持浏览器原生语音识别（手机上常见）
+    if (!SR){ 
+      btnEl.textContent = '⌨️'; // 把麦克风图标换成键盘图标提示用户
+      btnEl.title = '请点击输入框，使用系统输入法自带的语音功能';
+      btnEl.addEventListener('click', function(){
+        inputEl.focus(); // 聚焦输入框，调起手机原生键盘
+        alert('您的浏览器不支持内置语音识别。\n请点击输入框，在弹出的手机键盘上使用自带的语音（麦克风）按键进行输入。');
+      });
+      return; 
+    }
+    
     var rec = null, recording = false;
     btnEl.addEventListener('click', function(){
       if (recording && rec){ rec.stop(); return; }
-      try { rec = new SR(); rec.lang = 'zh-CN'; rec.interimResults = false; rec.maxAlternatives = 1; rec.onresult = function(ev){ var text = ''; for (var i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript; inputEl.value = (inputEl.value ? inputEl.value : '') + text; inputEl.dispatchEvent(new Event('input', { bubbles: true })); }; rec.onerror = function(){}; rec.onend = function(){ recording = false; btnEl.classList.remove('rec'); }; rec.start(); recording = true; btnEl.classList.add('rec'); } catch(e){}
+      try { 
+        rec = new SR(); rec.lang = 'zh-CN'; rec.interimResults = false; rec.maxAlternatives = 1; 
+        rec.onresult = function(ev){ 
+          var text = ''; 
+          for (var i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript; 
+          inputEl.value = (inputEl.value ? inputEl.value : '') + text; 
+          inputEl.dispatchEvent(new Event('input', { bubbles: true })); 
+        }; 
+        rec.onerror = function(){}; 
+        rec.onend = function(){ recording = false; btnEl.classList.remove('rec'); btnEl.textContent = '🎤'; }; 
+        rec.start(); 
+        recording = true; 
+        btnEl.classList.add('rec');
+        btnEl.textContent = '🔴'; // 录音中变红
+      } catch(e){}
     });
   }
 
@@ -1127,7 +1154,34 @@ footer{padding:20px 16px 30px;text-align:center}
     };
     reader.readAsText(f);
   });
-
+  function exportExcel() {
+    const arr = filteredItems();
+    if (!arr.length) return alert('没有物品可导出');
+    
+    // 生成兼容 Excel 的 HTML 表格
+    let html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>body{font-family:sans-serif;font-size:12px;}</style></head><body>';
+    html += '<h2>家庭消耗品清单</h2><table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;">';
+    html += '<tr style="background:#f0f0f0"><th>名称</th><th>品牌</th><th>分类</th><th>规格</th><th>总库存</th><th>单位</th><th>批次明细</th><th>位置</th></tr>';
+    
+    arr.forEach(it => {
+      const locs = new Set();
+      const bText = it.batches.map(b => {
+        if (b.loc.room) locs.add(b.loc.room);
+        return `${b.qty} (${b.prodDate||'无日期'})`;
+      }).join('；');
+      html += `<tr>
+        <td>${esc(it.name)}</td><td>${esc(it.brand)}</td><td>${esc(it.category)}</td><td>${esc(it.spec)}</td>
+        <td style="color:blue;font-weight:bold;">${totalQty(it)}</td><td>${esc(it.unit)}</td>
+        <td>${bText}</td><td>${Array.from(locs).join(', ')}</td>
+      </tr>`;
+    });
+    html += '</table></body></html>';
+    
+    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `消耗品清单-${fmtDate(new Date())}.xls`; a.click();
+  }
   function downloadTpl() {
     const csv = '\ufeff名称,品牌,分类,规格,单位,低库存,单价,条形码\n抽纸,维达,纸品,120抽/包,包,5,12.5,690123456789\n';
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });

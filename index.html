@@ -717,13 +717,10 @@ footer{padding:20px 16px 30px;text-align:center}
         openSheet(scanHtml, () => {
           $('scanCancelBtn').addEventListener('click', () => { if(html5QrCode) html5QrCode.stop(); openEditSheet(cur); }); // 取消返回原来的编辑框
           if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
-          html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+                   html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
             html5QrCode.stop();
-            openEditSheet(cur); // 重新打开编辑框
-            setTimeout(() => { 
-              const b = $('e-barcode'); 
-              if (b) b.value = text; 
-            }, 300);
+            closeSheet(); // 先关掉扫码框
+            handleScan(text); // 交给统一的处理逻辑
           });
         });
       });
@@ -1085,6 +1082,9 @@ footer{padding:20px 16px 30px;text-align:center}
         <button type="button" class="btn ghost" id="btnDownloadTpl">下载模板</button>
         <button type="button" class="btn ghost" id="btnImportCSV">CSV 批量导入</button>
       </div>
+      <div class="actions" style="margin-top:24px">
+        <button type="button" class="btn danger" id="btnLogout" style="width:100%;">退出当前账号</button>
+      </div>
       <div class="actions" style="margin-top:24px"><button type="button" class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
     
     openSheet(html, () => {
@@ -1099,6 +1099,12 @@ footer{padding:20px 16px 30px;text-align:center}
       $('btnImportJSON').addEventListener('click', () => $('fileInput').click());
       $('btnDownloadTpl').addEventListener('click', () => downloadTpl());
       $('btnImportCSV').addEventListener('click', () => $('xlsInput').click());
+            $('btnLogout').addEventListener('click', async () => {
+        if(confirm('确定要退出登录吗？')){
+          await db.auth.signOut();
+          location.reload();
+        }
+      });
     });
   });
 
@@ -1154,16 +1160,79 @@ footer{padding:20px 16px 30px;text-align:center}
       });
     });
   });
-
-  function handleScan(barcode) {
+  async function handleScan(barcode) {
     const exist = items.find(x => x.barcode === barcode);
+    
     if (exist) {
-      if (confirm(`已找到物品：${exist.name}\n是否直接入库？`)) openMoveSheet(exist, 'in');
+      // 已经有这个条码了，直接问是否入库
+      if (confirm(`已找到条形码对应的物品：\n${exist.name}\n是否直接入库？`)) {
+        openMoveSheet(exist, 'in');
+      }
     } else {
-      openEditSheet(null);
-      setTimeout(() => { const b = $('e-barcode'); if (b) b.value = barcode; }, 300);
+      // 没找到条码。询问是新建，还是绑定到已有物品
+      if (confirm(`未找到此条形码对应的物品。\n点击“确定”新建物品，点击“取消”去绑定已登记物品。`)) {
+        // 新建
+        openEditSheet(null);
+        setTimeout(() => { const b = $('e-barcode'); if (b) b.value = barcode; }, 300);
+      } else {
+        // 去绑定已有物品
+        openBindItemSheet(barcode);
+      }
     }
   }
+
+  // 新增一个用于绑定已有物品的面板
+  function openBindItemSheet(barcode) {
+    const html = `<h2>绑定已有物品</h2>
+      <div class="preview" style="margin-top:0">将条形码 <b>${esc(barcode)}</b> 绑定到一个已登记的物品上。</div>
+      <div class="field" style="margin-top:12px">
+        <label>搜索要绑定的物品名称</label>
+        <input id="bind-search" placeholder="输入名称搜索..." onkeyup="filterBindList('${esc(barcode)}')">
+      </div>
+      <div id="bind-list" style="max-height:300px;overflow-y:auto;margin-top:10px;">
+        ${renderBindList(barcode, '')}
+      </div>
+      <div class="actions">
+        <button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button>
+      </div>`;
+    openSheet(html);
+  }
+
+  // 渲染可绑定的物品列表
+  function renderBindList(barcode, keyword) {
+    const arr = items.filter(it => it.name.includes(keyword) || (it.spec||'').includes(keyword));
+    if (!arr.length) return '<div class="log-empty">没有找到匹配的物品</div>';
+    
+    return arr.map(it => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px solid var(--line);">
+        <div>
+          <div style="font-weight:600;font-size:14px;">${esc(it.name)}</div>
+          <div style="font-size:12px;color:var(--muted);">${esc(it.spec||'')}</div>
+        </div>
+        <button class="smallbtn" onclick="doBindItem('${it.id}', '${esc(barcode)}')">绑定此物</button>
+      </div>
+    `).join('');
+  }
+
+  // 供搜索框调用的过滤函数
+  window.filterBindList = function(barcode) {
+    const kw = document.getElementById('bind-search').value.trim();
+    document.getElementById('bind-list').innerHTML = renderBindList(barcode, kw);
+  };
+
+  // 执行绑定操作
+  window.doBindItem = async function(itemId, barcode) {
+    const it = items.find(x => x.id === itemId);
+    if (!it) return;
+    it.barcode = barcode;
+    const ok = await saveItemToCloud(it);
+    if (ok) {
+      closeSheet();
+      alert('绑定成功！以后扫这个码就会直接识别为该物品了。');
+      loadFromCloud();
+    }
+  };
+  
 
   checkSession();
 })();

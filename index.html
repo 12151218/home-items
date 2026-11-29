@@ -1300,14 +1300,92 @@ footer{padding:20px 16px 30px;text-align:center}
     const f = e.target.files[0]; if (!f) return; alert('CSV导入需逐条写入云端，请稍后体验。');
   });
 
+  /* ============ 管理分类 ============ */
   function renderCatManager() {
-    const html = `<h2>管理分类</h2><div class="catmanage">${cats.map(c=>`<span class="catpill">${c}</span>`).join('')}</div><div class="actions" style="margin-top:20px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
-    openSheet(html);
+    const html = `<h2>管理分类</h2>
+      <div class="sect" style="margin-top:0;padding-top:0;border-top:0">现有分类（数字为使用件数）</div>
+      <div class="catmanage" id="cat-list">
+        ${cats.map(c => {
+          const count = items.filter(it => it.category === c).length;
+          return `<span class="catpill">${esc(c)} <span style="color:var(--muted);font-size:11px">${count}</span><button type="button" class="x" data-delcat="${esc(c)}">x</button></span>`;
+        }).join('') || '<span style="font-size:12px;color:var(--muted)">暂无分类</span>'}
+      </div>
+      <div class="catadd" style="margin-top:10px">
+        <input id="newCatInput" placeholder="输入新分类名称" maxlength="20">
+        <button type="button" class="smallbtn" id="btnAddCat">添加</button>
+      </div>
+      <div class="actions" style="margin-top:24px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
+    
+    openSheet(html, () => {
+      $('btnAddCat').addEventListener('click', () => {
+        const v = $('newCatInput').value.trim();
+        if (!v) return;
+        if (cats.includes(v)) return alert('该分类已存在');
+        cats.push(v);
+        renderCatManager(); // 重新渲染面板
+      });
+      sheetEl.querySelectorAll('[data-delcat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const c = btn.dataset.delcat;
+          const count = items.filter(it => it.category === c).length;
+          if (count > 0) return alert(`分类「${c}」下还有 ${count} 件物品，请先修改这些物品的分类。`);
+          if (cats.length <= 1) return alert('至少保留一个分类');
+          if (!confirm(`确定删除分类「${c}」吗？`)) return;
+          cats = cats.filter(x => x !== c);
+          renderCatManager();
+        });
+      });
+    });
   }
 
+  /* ============ 管理位置 ============ */
   function renderLocManager() {
-    const html = `<h2>管理位置</h2><div class="sect">房间</div><div class="catmanage">${rooms.map(c=>`<span class="catpill">${c}</span>`).join('')}</div><div class="actions" style="margin-top:20px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
-    openSheet(html);
+    function renderPills(list, type, title) {
+      const pills = list.map(x => `<span class="catpill">${esc(x)}<button type="button" class="x" data-del-loc="${type}|${esc(x)}">x</button></span>`).join('') || '暂无';
+      return `<div class="sect">${title}</div><div class="catmanage" id="loc-list-${type}">${pills}</div>
+        <div class="catadd" style="margin-top:8px">
+          <input id="new-${type}-input" placeholder="新增${title}" maxlength="20">
+          <button type="button" class="smallbtn" data-add-loc="${type}">添加</button>
+        </div>`;
+    }
+
+    const html = `<h2>管理位置</h2>
+      ${renderPills(rooms, 'room', '房间（一级）')}
+      ${renderPills(areas, 'area', '区域（二级）')}
+      ${renderPills(shelves, 'shelf', '层格（三级）')}
+      <div class="actions" style="margin-top:24px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
+    
+    openSheet(html, () => {
+      sheetEl.querySelectorAll('[data-add-loc]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const type = btn.dataset.addLoc;
+          const val = $(`new-${type}-input`).value.trim();
+          if (!val) return;
+          const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves);
+          if (arr.includes(val)) return alert('该位置已存在');
+          arr.push(val);
+          renderLocManager();
+        });
+      });
+
+      sheetEl.querySelectorAll('[data-del-loc]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const parts = btn.dataset.delLoc.split('|');
+          const type = parts[0]; const v = parts[1];
+          const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves);
+          
+          // 检查是否有批次正在使用
+          let inUse = false;
+          items.forEach(it => it.batches.forEach(b => { if (b.loc[type] === v) inUse = true; }));
+          if (inUse) return alert(`位置「${v}」有批次正在使用，请先修改相关批次的位置后再删除。`);
+          
+          if (!confirm(`确定删除位置「${v}」吗？`)) return;
+          const idx = arr.indexOf(v);
+          if (idx > -1) arr.splice(idx, 1);
+          renderLocManager();
+        });
+      });
+    });
   }
 
   // 扫码

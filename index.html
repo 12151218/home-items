@@ -1302,6 +1302,7 @@ footer{padding:20px 16px 30px;text-align:center}
     const html = `<h2>设置与数据</h2>
       <div class="set-row"><div><div class="sr-label">默认预警天数</div><div class="sr-sub">物品未单独设置时使用</div></div><input type="number" id="setWarnDays" min="1" step="1" value="${meta.warnDays}"></div>
       <div class="set-row"><div><div class="sr-label">隐藏库存为 0 的物品</div><div class="sr-sub">可在状态筛选里切到“已用完”查看</div></div><div class="switch ${meta.hideEmpty?'on':''}" id="setHideEmpty"></div></div>
+      <div class="set-row"><div><div class="sr-label">导出 Excel 包含流水</div><div class="sr-sub">导出时将流水记录追加到表格末尾</div></div><div class="switch ${meta.printWithLogs?'on':''}" id="setExcelLogs"></div></div>
       <div class="set-row"><div><div class="sr-label">打开时过期提醒</div><div class="sr-sub">每天首次打开时弹窗提示过期物品</div></div><div class="switch ${meta.alertExpired?'on':''}" id="setAlertExpired"></div></div>
       <div class="data-size">本地数据占用：<b>${(JSON.stringify(items).length/1024).toFixed(1)} KB</b><br>物品 ${items.length} 件 · 流水 ${logs.length} 条</div>
       
@@ -1328,7 +1329,7 @@ footer{padding:20px 16px 30px;text-align:center}
       $('setWarnDays').addEventListener('change', function() { const v = clampInt(this.value, 30); this.value = Math.max(1, v); meta.warnDays = v; render(); });
       $('setHideEmpty').addEventListener('click', function() { meta.hideEmpty = !meta.hideEmpty; this.classList.toggle('on', meta.hideEmpty); renderList(); });
       $('setAlertExpired').addEventListener('click', function() { meta.alertExpired = !meta.alertExpired; this.classList.toggle('on', meta.alertExpired); });
-      
+      $('setExcelLogs').addEventListener('click', function() { meta.printWithLogs = !meta.printWithLogs; this.classList.toggle('on', meta.printWithLogs); }); 
       $('btnManageCats').addEventListener('click', () => renderCatManager());
       $('btnManageLocs').addEventListener('click', () => renderLocManager());
       $('btnExportExcel').addEventListener('click', () => exportExcel());
@@ -1351,30 +1352,43 @@ footer{padding:20px 16px 30px;text-align:center}
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `消耗品备份-${fmtDate(new Date())}.json`; a.click();
   }
-
   $('fileInput').addEventListener('change', (e) => {
     const f = e.target.files[0]; if (!f) return; 
     const reader = new FileReader();
     reader.onload = async (ev) => {
       try {
         const data = JSON.parse(ev.target.result);
-        if (!confirm(`警告：将用备份中的 ${data.items?.length || 0} 条物品覆盖当前云端数据！\n此操作会先删除目前的所有数据，是否继续？`)) return;
         
-        // 1. 清空云端数据
-        await db.from('logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-        await db.from('items').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        const isMerge = confirm(`点击“确定”将【合并】备份数据到现有云端，点击“取消”将【清空并覆盖】当前云端数据。\n（备份包含 ${data.items?.length || 0} 条物品）`);
         
-        // 2. 导入分类和位置
-        if (data.cats) { cats = data.cats; localStorage.setItem('hc_custom_cats', JSON.stringify(cats)); }
+        if (!isMerge) {
+          if (!confirm('⚠️ 警告：将彻底清空云端现有数据，确定吗？')) return;
+          await db.from('logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+          await db.from('items').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        }
+        
+        // 恢复分类和位置
+        if (data.cats) { cats = [...new Set([...cats, ...data.cats])]; localStorage.setItem('hc_custom_cats', JSON.stringify(cats)); }
         if (data.rooms) {
-          rooms = data.rooms; areas = data.areas || []; shelves = data.shelves || [];
+          rooms = [...new Set([...rooms, ...data.rooms])];
+          areas = [...new Set([...areas, ...(data.areas||[])])];
+          shelves = [...new Set([...shelves, ...(data.shelves||[])])];
           localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves}));
         }
         
-        // 3. 逐条插入物品
         if (data.items) {
           for (const it of data.items) {
              const cleanItem = { ...it, id: '' };
+             // 如果合并模式，检查是否已存在同名物品，存在则累加批次
+             if (isMerge) {
+               const exist = items.find(x => x.name === cleanItem.name && x.spec === cleanItem.spec);
+               if (exist) {
+                 exist.batches.push(...cleanItem.batches);
+                 await saveItemToCloud(exist);
+                 continue;
+               }
+             }
+             // 插入新物品
              const res = await db.from('items').insert(toCloudItem(cleanItem)).select().single();
              if (res.data && data.logs) {
                const newId = res.data.id;
@@ -1388,7 +1402,7 @@ footer{padding:20px 16px 30px;text-align:center}
              }
           }
         }
-        alert('数据恢复成功！');
+        alert('数据导入成功！');
         loadFromCloud();
       } catch(err) { 
         console.error(err);
@@ -1397,7 +1411,7 @@ footer{padding:20px 16px 30px;text-align:center}
     };
     reader.readAsText(f);
   });
-    function exportExcel() {
+  function exportExcel() {
     const arr = filteredItems();
     if (!arr.length) return alert('没有物品可导出');
     
@@ -1407,7 +1421,6 @@ footer{padding:20px 16px 30px;text-align:center}
     
     arr.forEach(it => {
       const locs = new Set();
-      // 拼装批次和到期情况
       const bText = it.batches.map(b => {
         if (b.loc.room) locs.add(b.loc.room);
         const e = batchExpiry(b);
@@ -1416,14 +1429,11 @@ footer{padding:20px 16px 30px;text-align:center}
           const cls = e.days < 0 ? 'red' : (e.days <= itemWarnDays(it) ? 'orange' : '');
           const tip = e.days < 0 ? `(已过期${-e.days}天)` : (e.days === 0 ? '(今天到期)' : `(剩${e.days}天)`);
           dateStr = `<span class="${cls}">${fmtDate(e.date)} ${tip}</span>`;
-        } else {
-          dateStr = '未填写保质期';
-        }
+        } else { dateStr = '未填写保质期'; }
         return `${b.qty} / ${b.prodDate||'无'} / ${dateStr}`;
       }).join('<br>');
 
       const imgHtml = it.photo ? `<img src="${it.photo}" width="40" height="40">` : '无';
-      
       html += `<tr>
         <td style="text-align:center;">${imgHtml}</td>
         <td>${esc(it.name)}</td><td>${esc(it.brand)}</td><td>${esc(it.category)}</td><td>${esc(it.spec)}</td>
@@ -1432,15 +1442,36 @@ footer{padding:20px 16px 30px;text-align:center}
         <td>${bText}</td>
       </tr>`;
     });
-    html += '</table></body></html>';
+    html += '</table>';
+
+    // 追加流水
+    if (meta.printWithLogs) {
+      html += '<h2 style="margin-top:30px;">出入库流水记录</h2><table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;">';
+      html += '<tr><th>时间</th><th>物品名称</th><th>类型</th><th>数量</th><th>余量变化</th><th>位置</th><th>备注</th></tr>';
+      logs.forEach(l => {
+        const isIn = l.type === 'in';
+        html += `<tr>
+          <td>${fmtDateTime(new Date(l.time))}</td>
+          <td>${esc(l.name)}</td>
+          <td style="color:${isIn ? 'green' : 'orange'};font-weight:bold;">${isIn ? '入库' : '出库'}</td>
+          <td>${isIn ? '+' : '-'}${l.amount} ${esc(l.unit)}</td>
+          <td>${l.before} → ${l.after}</td>
+          <td>${esc(l.locPath||'')}</td>
+          <td>${esc(l.note||'')}</td>
+        </tr>`;
+      });
+      html += '</table>';
+    }
+    html += '</body></html>';
     
     const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = `消耗品清单-${fmtDate(new Date())}.xls`; a.click();
   }
+    
   function downloadTpl() {
-    const csv = '\ufeff名称,品牌,分类,规格,单位,低库存,单价,条形码\n抽纸,维达,纸品,120抽/包,包,5,12.5,690123456789\n';
+    const csv = '\ufeff名称,品牌,分类,规格,单位,低库存,单价,条形码,数量,生产日期,保质期,保质期单位,房间,区域,层格\n抽纸,维达,纸品,120抽/包,包,5,12.5,690123456789,10,2024-01-01,12,月,储物间,货架,第一层\n';
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = '导入模板.csv'; a.click();
   }
@@ -1450,34 +1481,76 @@ footer{padding:20px 16px 30px;text-align:center}
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const text = String(ev.target.result).replace(/^\ufeff/, '');
-      const rows = text.split('\n').map(r => r.split(','));
+      // 按行分割（兼容 \r\n 和 \n）
+      const rows = text.split(/\r?\n/).map(r => r.split(','));
       if (rows.length < 2) return alert('文件为空或格式不对');
       
       const headers = rows[0].map(h => h.trim());
       const map = {};
-      ['名称','品牌','分类','规格','单位','低库存','单价','条形码'].forEach(h => map[h] = headers.indexOf(h));
+      ['名称','品牌','分类','规格','单位','低库存','单价','条形码','数量','生产日期','保质期','保质期单位','房间','区域','层格'].forEach(h => map[h] = headers.indexOf(h));
       
-      if (map['名称'] === -1) return alert('缺少“名称”列');
+      if (map['名称'] === -1) return alert('缺少“名称”列，请下载最新模板！');
       
-      let successCount = 0;
+      // 让用户选择模式
+      const isMerge = confirm('点击“确定”将【合并】同名物品的库存，点击“取消”将全部作为【新物品】录入。');
+
+      let count = 0;
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
-        if (!r[map['名称']]) continue;
-        const data = {
-          name: r[map['名称']]?.trim() || '',
-          brand: r[map['品牌']]?.trim() || '',
-          category: r[map['分类']]?.trim() || '其他',
-          spec: r[map['规格']]?.trim() || '',
-          unit: r[map['单位']]?.trim() || '个',
-          min: clampInt(r[map['低库存']], 0),
-          price: Number(r[map['单价']]) || 0,
-          barcode: r[map['条形码']]?.trim() || '',
-          photo: '', batches: []
+        if (!r[map['名称']] || !r[map['名称']].trim()) continue;
+        
+        const name = r[map['名称']].trim();
+        const spec = r[map['规格']]?.trim() || '';
+        
+        // 构造入库批次
+        const qty = clampInt(r[map['数量']], 0);
+        const batch = {
+           id: uid(),
+           qty: qty,
+           prodDate: r[map['生产日期']]?.trim() || '',
+           shelfValue: clampInt(r[map['保质期']], 0),
+           shelfUnit: r[map['保质期单位']]?.trim() || '月',
+           loc: normalizeLoc({ room: r[map['房间']]?.trim(), area: r[map['区域']]?.trim(), shelf: r[map['层格']]?.trim() })
         };
-        const res = await db.from('items').insert(toCloudItem(data)).select().single();
-        if (res.data) successCount++;
+
+        // 如果选了合并，先找找有没有同名同规格的物品
+        let existingItem = null;
+        if (isMerge) {
+           existingItem = items.find(x => x.name === name && (x.spec || '') === spec);
+        }
+
+        if (existingItem) {
+           // 合并：直接把这批货加进去
+           if (batch.qty > 0) {
+             existingItem.batches.push(batch);
+             await saveItemToCloud(existingItem);
+           }
+        } else {
+           // 新建物品
+           const data = {
+             name: name, 
+             brand: r[map['品牌']]?.trim() || '', 
+             category: r[map['分类']]?.trim() || '其他',
+             spec: spec, 
+             unit: r[map['单位']]?.trim() || '个', 
+             min: clampInt(r[map['低库存']], 0),
+             price: Number(r[map['单价']]) || 0, 
+             barcode: r[map['条形码']]?.trim() || '',
+             photo: '', 
+             batches: batch.qty > 0 ? [batch] : [] // 有数量就生成批次
+           };
+           const res = await db.from('items').insert(toCloudItem(data)).select().single();
+           if (res.data && batch.qty > 0) {
+             // 新建物品且带数量，生成一条入库流水
+             await db.from('logs').insert({
+                item_id: res.data.id, item_name: name, type: 'in', amount: batch.qty,
+                before_qty: 0, after_qty: batch.qty, note: '批量导入初始化', loc_path: locPath(batch.loc)
+             });
+           }
+        }
+        count++;
       }
-      alert(`成功导入 ${successCount} 条数据！`);
+      alert(`成功导入 ${count} 条物品及对应入库数据！`);
       loadFromCloud();
     };
     reader.readAsText(f, 'UTF-8');

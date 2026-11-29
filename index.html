@@ -1290,12 +1290,54 @@ footer{padding:20px 16px 30px;text-align:center}
     showUndo(`已删除物品`, { type: 'delete', items: backItems, logs: backLogs });
   });
 
-  $('btnShoppingList').addEventListener('click', () => {
+   $('btnShoppingList').addEventListener('click', () => {
     const lows = items.filter(isLow);
     if (!lows.length) return alert('当前没有需要补货的物品，库存都很充足！');
-    let text = '【家庭采购清单】\n';
-    lows.forEach(it => { text += `- ${it.name} ${it.spec ? '('+it.spec+')' : ''} 当前剩:${totalQty(it)} ${it.unit}\n`; });
-    navigator.clipboard.writeText(text).then(() => alert('采购清单已复制到剪贴板，快去粘贴发给家人吧！')).catch(() => alert('复制失败，请手动截图。'));
+    
+    // 拼装预览列表的 HTML
+    let listHtml = lows.map(it => `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line);">
+        <div>
+          <div style="font-weight:600; font-size:14px;">${esc(it.name)}</div>
+          <div style="font-size:12px; color:var(--muted);">${esc(it.spec || '')} ${esc(it.brand || '')}</div>
+        </div>
+        <div style="color:var(--danger); font-weight:bold; font-size:14px;">剩 ${totalQty(it)} ${esc(it.unit)}</div>
+      </div>
+    `).join('');
+
+    const html = `<h2>采购清单</h2>
+      <div class="preview" style="margin-top:0; margin-bottom:12px;">共 <b>${lows.length}</b> 件物品达到低库存，请确认：</div>
+      <div style="max-height:50vh; overflow-y:auto; margin-bottom:15px;">
+        ${listHtml}
+      </div>
+      <div class="actions">
+        <button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button>
+        <button type="button" class="btn primary" id="btnCopyShoppingList">一键复制</button>
+      </div>`;
+
+    openSheet(html, () => {
+      $('btnCopyShoppingList').addEventListener('click', () => {
+        let text = '【家庭采购清单】\n';
+        lows.forEach(it => { 
+          text += `- ${it.name} ${it.spec ? '('+it.spec+')' : ''} 当前剩:${totalQty(it)} ${it.unit}\n`; 
+        });
+        
+        // 复制并提示
+        navigator.clipboard.writeText(text).then(() => {
+          alert('✅ 采购清单已复制到剪贴板，快去发给家人吧！');
+          closeSheet();
+        }).catch(() => {
+          // 兼容不支持 navigator.clipboard 的旧版手机浏览器
+          const textArea = document.createElement('textarea');
+          textArea.value = text;
+          document.body.appendChild(textArea);
+          textArea.select();
+          try { document.execCommand('copy'); alert('✅ 已复制！'); closeSheet(); } 
+          catch(e) { alert('复制失败，请长按文字手动复制。'); }
+          document.body.removeChild(textArea);
+        });
+      });
+    });
   });
 
   $('btnSettings').addEventListener('click', () => {

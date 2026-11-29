@@ -1476,22 +1476,28 @@ footer{padding:20px 16px 30px;text-align:center}
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = '导入模板.csv'; a.click();
   }
 
-   $('xlsInput').addEventListener('change', (e) => {
+  $('xlsInput').addEventListener('change', (e) => {
     const f = e.target.files[0]; if (!f) return;
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const text = String(ev.target.result).replace(/^\ufeff/, '');
-      // 按行分割（兼容 \r\n 和 \n）
+      // 按行分割
       const rows = text.split(/\r?\n/).map(r => r.split(','));
       if (rows.length < 2) return alert('文件为空或格式不对');
       
-      const headers = rows[0].map(h => h.trim());
+      // 容错处理：去掉表头所有的空格、不可见字符
+      const headers = rows[0].map(h => h.replace(/[\s\uFEFF\xA0]/g, '').trim());
       const map = {};
-      ['名称','品牌','分类','规格','单位','低库存','单价','条形码','数量','生产日期','保质期','保质期单位','房间','区域','层格'].forEach(h => map[h] = headers.indexOf(h));
+      ['名称','品牌','分类','规格','单位','低库存','单价','条形码','数量','生产日期','保质期','保质期单位','房间','区域','层格'].forEach(h => {
+        map[h] = headers.indexOf(h);
+      });
       
-      if (map['名称'] === -1) return alert('缺少“名称”列，请下载最新模板！');
+      if (map['名称'] === -1) {
+        // 如果还是找不到，打印表头给用户看，方便排查
+        console.log('解析到的表头:', headers);
+        return alert(`无法识别表头。读取到的第一行是：${headers.join(' | ')}。请确保第一行包含“名称”。`);
+      }
       
-      // 让用户选择模式
       const isMerge = confirm('点击“确定”将【合并】同名物品的库存，点击“取消”将全部作为【新物品】录入。');
 
       let count = 0;
@@ -1500,48 +1506,49 @@ footer{padding:20px 16px 30px;text-align:center}
         if (!r[map['名称']] || !r[map['名称']].trim()) continue;
         
         const name = r[map['名称']].trim();
-        const spec = r[map['规格']]?.trim() || '';
+        // 注意：WPS 可能会加引号，把引号去掉
+        const spec = (r[map['规格']] || '').replace(/^"|"$/g, '').trim();
         
         // 构造入库批次
         const qty = clampInt(r[map['数量']], 0);
         const batch = {
            id: uid(),
            qty: qty,
-           prodDate: r[map['生产日期']]?.trim() || '',
+           prodDate: (r[map['生产日期']] || '').replace(/^"|"$/g, '').trim(),
            shelfValue: clampInt(r[map['保质期']], 0),
-           shelfUnit: r[map['保质期单位']]?.trim() || '月',
-           loc: normalizeLoc({ room: r[map['房间']]?.trim(), area: r[map['区域']]?.trim(), shelf: r[map['层格']]?.trim() })
+           shelfUnit: (r[map['保质期单位']] || '月').replace(/^"|"$/g, '').trim(),
+           loc: normalizeLoc({ 
+             room: (r[map['房间']] || '').replace(/^"|"$/g, '').trim(), 
+             area: (r[map['区域']] || '').replace(/^"|"$/g, '').trim(), 
+             shelf: (r[map['层格']] || '').replace(/^"|"$/g, '').trim() 
+           })
         };
 
-        // 如果选了合并，先找找有没有同名同规格的物品
         let existingItem = null;
         if (isMerge) {
            existingItem = items.find(x => x.name === name && (x.spec || '') === spec);
         }
 
         if (existingItem) {
-           // 合并：直接把这批货加进去
            if (batch.qty > 0) {
              existingItem.batches.push(batch);
              await saveItemToCloud(existingItem);
            }
         } else {
-           // 新建物品
            const data = {
              name: name, 
-             brand: r[map['品牌']]?.trim() || '', 
-             category: r[map['分类']]?.trim() || '其他',
+             brand: (r[map['品牌']] || '').replace(/^"|"$/g, '').trim(), 
+             category: (r[map['分类']] || '其他').replace(/^"|"$/g, '').trim(),
              spec: spec, 
-             unit: r[map['单位']]?.trim() || '个', 
+             unit: (r[map['单位']] || '个').replace(/^"|"$/g, '').trim(), 
              min: clampInt(r[map['低库存']], 0),
              price: Number(r[map['单价']]) || 0, 
-             barcode: r[map['条形码']]?.trim() || '',
+             barcode: (r[map['条形码']] || '').replace(/^"|"$/g, '').trim(),
              photo: '', 
-             batches: batch.qty > 0 ? [batch] : [] // 有数量就生成批次
+             batches: batch.qty > 0 ? [batch] : []
            };
            const res = await db.from('items').insert(toCloudItem(data)).select().single();
            if (res.data && batch.qty > 0) {
-             // 新建物品且带数量，生成一条入库流水
              await db.from('logs').insert({
                 item_id: res.data.id, item_name: name, type: 'in', amount: batch.qty,
                 before_qty: 0, after_qty: batch.qty, note: '批量导入初始化', loc_path: locPath(batch.loc)
@@ -1550,7 +1557,7 @@ footer{padding:20px 16px 30px;text-align:center}
         }
         count++;
       }
-      alert(`成功导入 ${count} 条物品及对应入库数据！`);
+      alert(`成功导入/合并 ${count} 条物品及入库数据！`);
       loadFromCloud();
     };
     reader.readAsText(f, 'UTF-8');

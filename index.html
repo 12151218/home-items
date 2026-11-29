@@ -445,26 +445,26 @@ footer{padding:20px 16px 30px;text-align:center}
       warn_days: item.warnDays, barcode: item.barcode, batches: item.batches
     };
   }
-
   async function loadFromCloud() {
-    // 1. 优先读取本地的自定义分类和位置
+    // 1. 优先读取云端的自定义分类和位置
     try {
-      const savedCats = localStorage.getItem('hc_custom_cats');
-      if (savedCats) cats = JSON.parse(savedCats);
-      
-      const savedLocs = localStorage.getItem('hc_custom_locs');
-      if (savedLocs) {
-        const locs = JSON.parse(savedLocs);
-        if (locs.rooms) rooms = locs.rooms;
-        if (locs.areas) areas = locs.areas;
-        if (locs.shelves) shelves = locs.shelves;
+      const { data: configData } = await db.from('items').select('note').eq('name', '___SYS_CONFIG___').eq('user_id', currentUser.id).maybeSingle();
+      if (configData && configData.note) {
+        const cfg = JSON.parse(configData.note);
+        if (cfg.cats) cats = cfg.cats;
+        if (cfg.rooms) rooms = cfg.rooms;
+        if (cfg.areas) areas = cfg.areas;
+        if (cfg.shelves) shelves = cfg.shelves;
       }
-    } catch(e) { console.error('读取本地配置失败', e); }
+    } catch(e) { console.error('读取云端配置失败', e); }
 
-    // 2. 从云端拉取数据
-    const { data: dbItems, error: err1 } = await db.from('items').select('*').order('created_at', { ascending: false });
+    // 2. 从云端拉取物品（过滤掉那个隐藏的配置项）
+    const { data: dbItems, error: err1 } = await db.from('items').select('*').neq('name', '___SYS_CONFIG___').order('created_at', { ascending: false });
     if (err1) { console.error(err1); return; }
     items = dbItems.map(fromCloudItem);
+    
+    // ... (后面的代码不用动，直到 render 和 checkOverdueAlert)
+
 
     const { data: dbLogs, error: err2 } = await db.from('logs').select('*').order('created_at', { ascending: false }).limit(500);
     if (err2) { console.error(err2); }
@@ -495,7 +495,24 @@ footer{padding:20px 16px 30px;text-align:center}
     if (res.error) { alert('保存失败：' + res.error.message); return false; }
     return true;
   }
+  async function saveConfigToCloud() {
+    const configItem = {
+      user_id: currentUser.id,
+      name: '___SYS_CONFIG___', // 特殊名字，用来识别
+      category: 'system',
+      batches: [],
+      note: JSON.stringify({ cats, rooms, areas, shelves }), // 把配置存进备注里
+      spec: '', brand: '', unit: '', min_stock: 0, photo_url: '', price: 0, barcode: ''
+    };
 
+    const { data: exist } = await db.from('items').select('id').eq('name', '___SYS_CONFIG___').eq('user_id', currentUser.id);
+    
+    if (exist && exist.length > 0) {
+      await db.from('items').update({ note: configItem.note }).eq('id', exist[0].id);
+    } else {
+      await db.from('items').insert(configItem);
+    }
+  }
   async function saveLogToCloud(it, type, amount, before, after, note, locPath) {
     const log = { item_id: it.id, item_name: it.name, type: type, amount: amount, before_qty: before, after_qty: after, note: note, loc_path: locPath };
     const { data, error } = await db.from('logs').insert(log).select().single();
@@ -1738,7 +1755,7 @@ footer{padding:20px 16px 30px;text-align:center}
         if (!v) return;
         if (cats.includes(v)) return alert('该分类已存在');
         cats.push(v);
-        localStorage.setItem('hc_custom_cats', JSON.stringify(cats)); // 保存到本地
+        saveConfigToCloud(); // 修改这里：同步到云端
         renderCatManager(); 
       });
       sheetEl.querySelectorAll('[data-delcat]').forEach(btn => {
@@ -1749,7 +1766,7 @@ footer{padding:20px 16px 30px;text-align:center}
           if (cats.length <= 1) return alert('至少保留一个分类');
           if (!confirm(`确定删除分类「${c}」吗？`)) return;
           cats = cats.filter(x => x !== c);
-          localStorage.setItem('hc_custom_cats', JSON.stringify(cats)); // 保存到本地
+          saveConfigToCloud(); // 修改这里：同步到云端
           renderCatManager();
         });
       });
@@ -1783,7 +1800,7 @@ footer{padding:20px 16px 30px;text-align:center}
           const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves);
           if (arr.includes(val)) return alert('该位置已存在');
           arr.push(val);
-          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves})); 
+          saveConfigToCloud();
           setTimeout(() => renderLocManager(), 50); // 微调：延迟 50ms 重绘，确保存完再渲染
         });
       });
@@ -1802,7 +1819,7 @@ footer{padding:20px 16px 30px;text-align:center}
           if (!confirm(`确定删除位置「${v}」吗？`)) return;
           const idx = arr.indexOf(v);
           if (idx > -1) arr.splice(idx, 1);
-          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves})); 
+          saveConfigToCloud(); // 修改这里：同步到云端
           setTimeout(() => renderLocManager(), 50); // 微调：延迟 50ms 重绘
         });
       });

@@ -1479,13 +1479,34 @@ footer{padding:20px 16px 30px;text-align:center}
   $('xlsInput').addEventListener('change', (e) => {
     const f = e.target.files[0]; if (!f) return;
     const reader = new FileReader();
+    
     reader.onload = async (ev) => {
-      const text = String(ev.target.result).replace(/^\ufeff/, '');
-      // 按行分割
+      let text = String(ev.target.result).replace(/^\ufeff/, '');
+      
+      // 智能检测乱码：如果文本里出现大量替换字符(�)，说明编码不对
+      if (text.includes('\uFFFD') || text.indexOf('名称') === -1) {
+        // 使用 GBK 编码重新读取
+        const reader2 = new FileReader();
+        reader2.onload = (ev2) => {
+          processCSV(String(ev2.target.result).replace(/^\ufeff/, ''));
+        };
+        reader2.readAsText(f, 'GBK');
+        return;
+      }
+      
+      // 编码没问题，直接处理
+      processCSV(text);
+    };
+    
+    // 先尝试用 UTF-8 读
+    reader.readAsText(f, 'UTF-8');
+
+    // 处理 CSV 的核心逻辑
+    async function processCSV(text) {
       const rows = text.split(/\r?\n/).map(r => r.split(','));
       if (rows.length < 2) return alert('文件为空或格式不对');
       
-      // 容错处理：去掉表头所有的空格、不可见字符
+      // 清理表头不可见字符
       const headers = rows[0].map(h => h.replace(/[\s\uFEFF\xA0]/g, '').trim());
       const map = {};
       ['名称','品牌','分类','规格','单位','低库存','单价','条形码','数量','生产日期','保质期','保质期单位','房间','区域','层格'].forEach(h => {
@@ -1493,24 +1514,20 @@ footer{padding:20px 16px 30px;text-align:center}
       });
       
       if (map['名称'] === -1) {
-        // 如果还是找不到，打印表头给用户看，方便排查
-        console.log('解析到的表头:', headers);
-        return alert(`无法识别表头。读取到的第一行是：${headers.join(' | ')}。请确保第一行包含“名称”。`);
+        return alert(`无法识别表头。请确保第一行包含“名称”列。当前读到的表头：${headers.join(' | ')}`);
       }
       
       const isMerge = confirm('点击“确定”将【合并】同名物品的库存，点击“取消”将全部作为【新物品】录入。');
-
       let count = 0;
+      
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r[map['名称']] || !r[map['名称']].trim()) continue;
         
         const name = r[map['名称']].trim();
-        // 注意：WPS 可能会加引号，把引号去掉
         const spec = (r[map['规格']] || '').replace(/^"|"$/g, '').trim();
-        
-        // 构造入库批次
         const qty = clampInt(r[map['数量']], 0);
+        
         const batch = {
            id: uid(),
            qty: qty,
@@ -1559,8 +1576,7 @@ footer{padding:20px 16px 30px;text-align:center}
       }
       alert(`成功导入/合并 ${count} 条物品及入库数据！`);
       loadFromCloud();
-    };
-    reader.readAsText(f, 'UTF-8');
+    }
   });
 
   /* ============ 管理分类 ============ */

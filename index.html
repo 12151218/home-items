@@ -419,6 +419,19 @@ footer{padding:20px 16px 30px;text-align:center}
   }
 
   async function loadFromCloud() {
+    // 读取自定义分类和位置
+    try {
+      const savedCats = localStorage.getItem('hc_custom_cats');
+      if (savedCats) cats = JSON.parse(savedCats);
+      const savedLocs = localStorage.getItem('hc_custom_locs');
+      if (savedLocs) {
+        const locs = JSON.parse(savedLocs);
+        if (locs.rooms) rooms = locs.rooms;
+        if (locs.areas) areas = locs.areas;
+        if (locs.shelves) shelves = locs.shelves;
+      }
+    } catch(e) {}
+    // ... 后面的代码保持不变
     const { data: dbItems, error: err1 } = await db.from('items').select('*').order('created_at', { ascending: false });
     if (err1) { console.error(err1); return; }
     items = dbItems.map(fromCloudItem);
@@ -1322,7 +1335,8 @@ footer{padding:20px 16px 30px;text-align:center}
         if (!v) return;
         if (cats.includes(v)) return alert('该分类已存在');
         cats.push(v);
-        renderCatManager(); // 重新渲染面板
+        localStorage.setItem('hc_custom_cats', JSON.stringify(cats)); // 保存到本地
+        renderCatManager(); 
       });
       sheetEl.querySelectorAll('[data-delcat]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1332,6 +1346,7 @@ footer{padding:20px 16px 30px;text-align:center}
           if (cats.length <= 1) return alert('至少保留一个分类');
           if (!confirm(`确定删除分类「${c}」吗？`)) return;
           cats = cats.filter(x => x !== c);
+          localStorage.setItem('hc_custom_cats', JSON.stringify(cats)); // 保存到本地
           renderCatManager();
         });
       });
@@ -1356,6 +1371,7 @@ footer{padding:20px 16px 30px;text-align:center}
       <div class="actions" style="margin-top:24px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
     
     openSheet(html, () => {
+      // 添加位置
       sheetEl.querySelectorAll('[data-add-loc]').forEach(btn => {
         btn.addEventListener('click', () => {
           const type = btn.dataset.addLoc;
@@ -1364,17 +1380,18 @@ footer{padding:20px 16px 30px;text-align:center}
           const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves);
           if (arr.includes(val)) return alert('该位置已存在');
           arr.push(val);
+          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves})); // 保存到本地
           renderLocManager();
         });
       });
 
+      // 删除位置
       sheetEl.querySelectorAll('[data-del-loc]').forEach(btn => {
         btn.addEventListener('click', () => {
           const parts = btn.dataset.delLoc.split('|');
           const type = parts[0]; const v = parts[1];
           const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves);
           
-          // 检查是否有批次正在使用
           let inUse = false;
           items.forEach(it => it.batches.forEach(b => { if (b.loc[type] === v) inUse = true; }));
           if (inUse) return alert(`位置「${v}」有批次正在使用，请先修改相关批次的位置后再删除。`);
@@ -1382,6 +1399,7 @@ footer{padding:20px 16px 30px;text-align:center}
           if (!confirm(`确定删除位置「${v}」吗？`)) return;
           const idx = arr.indexOf(v);
           if (idx > -1) arr.splice(idx, 1);
+          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves})); // 保存到本地
           renderLocManager();
         });
       });

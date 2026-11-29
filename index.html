@@ -271,6 +271,34 @@ footer{padding:20px 16px 30px;text-align:center}
   .p-foot{margin-top:16px;border-top:1px solid #bbb;padding-top:6px;font-size:10px;color:#666;display:flex;justify-content:space-between;}
   .p-empty{color:#777;font-size:12px;padding:20px 0;text-align:center}
 }
+/* 针对手机屏幕优化紧凑列表 */
+@media (max-width: 600px) {
+  .crow {
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 8px;
+  }
+  .cinfo {
+    flex: 1;
+  }
+  .cstock {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-left: auto;
+  }
+  /* 让按钮区独占第二行 */
+  .cacts {
+    width: 100%;
+    justify-content: flex-end;
+    margin-top: 4px;
+    border-top: 1px dashed var(--line);
+    padding-top: 8px;
+  }
+  .crow1 {
+    margin-bottom: 4px;
+  }
+}
 </style>
 </head>
 <body>

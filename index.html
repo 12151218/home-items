@@ -419,10 +419,11 @@ footer{padding:20px 16px 30px;text-align:center}
   }
 
   async function loadFromCloud() {
-    // 读取自定义分类和位置
+    // 1. 优先读取本地的自定义分类和位置
     try {
       const savedCats = localStorage.getItem('hc_custom_cats');
       if (savedCats) cats = JSON.parse(savedCats);
+      
       const savedLocs = localStorage.getItem('hc_custom_locs');
       if (savedLocs) {
         const locs = JSON.parse(savedLocs);
@@ -430,8 +431,9 @@ footer{padding:20px 16px 30px;text-align:center}
         if (locs.areas) areas = locs.areas;
         if (locs.shelves) shelves = locs.shelves;
       }
-    } catch(e) {}
-    // ... 后面的代码保持不变
+    } catch(e) { console.error('读取本地配置失败', e); }
+
+    // 2. 从云端拉取数据
     const { data: dbItems, error: err1 } = await db.from('items').select('*').order('created_at', { ascending: false });
     if (err1) { console.error(err1); return; }
     items = dbItems.map(fromCloudItem);
@@ -443,7 +445,7 @@ footer{padding:20px 16px 30px;text-align:center}
       unit: l.unit || '个', type: l.type, amount: l.amount, before: l.before_qty, after: l.after_qty, note: l.note, locPath: l.loc_path
     }));
 
-    rooms = []; areas = []; shelves = [];
+    // 3. 将云端物品里出现的新位置，补充到现有列表中（不覆盖已删除的，只增加新的）
     items.forEach(it => it.batches.forEach(b => {
       if (b.loc.room && !rooms.includes(b.loc.room)) rooms.push(b.loc.room);
       if (b.loc.area && !areas.includes(b.loc.area)) areas.push(b.loc.area);
@@ -1380,8 +1382,8 @@ footer{padding:20px 16px 30px;text-align:center}
           const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves);
           if (arr.includes(val)) return alert('该位置已存在');
           arr.push(val);
-          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves})); // 保存到本地
-          renderLocManager();
+          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves})); 
+          setTimeout(() => renderLocManager(), 50); // 微调：延迟 50ms 重绘，确保存完再渲染
         });
       });
 
@@ -1399,8 +1401,8 @@ footer{padding:20px 16px 30px;text-align:center}
           if (!confirm(`确定删除位置「${v}」吗？`)) return;
           const idx = arr.indexOf(v);
           if (idx > -1) arr.splice(idx, 1);
-          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves})); // 保存到本地
-          renderLocManager();
+          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves})); 
+          setTimeout(() => renderLocManager(), 50); // 微调：延迟 50ms 重绘
         });
       });
     });

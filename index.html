@@ -1157,36 +1157,137 @@ footer{padding:20px 16px 30px;text-align:center}
 
       html += `<tr>
         <td style="border:1px solid #ccc;padding:8px;text-align:center;">${imgHtml}</td>
-        <td style="border:1px solid #ccc;padding:8px;">
-          <div style="font-weight:bold;font-size:14px;">${esc(it.name)}</div>
-          <div style="color:#666;margin-top:4px;">${esc(it.brand)} ${esc(it.spec)}</div>
-        </td>
+        <td style="border:1px solid #ccc;padding:8px;"><div style="font-weight:bold;font-size:14px;">${esc(it.name)}</div><div style="color:#666;margin-top:4px;">${esc(it.brand)} ${esc(it.spec)}</div></td>
         <td style="border:1px solid #ccc;padding:8px;text-align:center;">${esc(it.category)}</td>
-        <td style="border:1px solid #ccc;padding:8px;text-align:center;font-weight:bold;color:#2563eb;font-size:14px;">
-          ${totalQty(it)} ${it.unit}
-        </td>
+        <td style="border:1px solid #ccc;padding:8px;text-align:center;font-weight:bold;color:#2563eb;font-size:14px;">${totalQty(it)} ${it.unit}</td>
         <td style="border:1px solid #ccc;padding:8px;">${esc(locStr)}</td>
         <td style="border:1px solid #ccc;padding:8px;line-height:1.6;font-size:11px;">${bText}</td>
       </tr>`;
     });
-    html += `</tbody></table></div>`;
+    html += `</tbody></table>`;
+    
+    // 追加流水
+    if (meta.printWithLogs) {
+      html += `<h2 style="text-align:center;margin:30px 0 20px;">出入库流水（最近500条）</h2>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="background:#f0f0f0">
+          <th style="border:1px solid #ccc;padding:8px;">时间</th>
+          <th style="border:1px solid #ccc;padding:8px;">物品</th>
+          <th style="border:1px solid #ccc;padding:8px;">类型</th>
+          <th style="border:1px solid #ccc;padding:8px;">数量</th>
+          <th style="border:1px solid #ccc;padding:8px;">余量变化</th>
+          <th style="border:1px solid #ccc;padding:8px;">备注</th>
+        </tr></thead><tbody>`;
+      logs.forEach(l => {
+        const isIn = l.type === 'in';
+        html += `<tr>
+          <td style="border:1px solid #ccc;padding:8px;">${fmtDateTime(new Date(l.time))}</td>
+          <td style="border:1px solid #ccc;padding:8px;">${esc(l.name)}</td>
+          <td style="border:1px solid #ccc;padding:8px;color:${isIn ? '#16a34a' : '#ea580c'};font-weight:bold;">${isIn ? '入库' : '出库'}</td>
+          <td style="border:1px solid #ccc;padding:8px;">${isIn ? '+' : '-'}${l.amount}</td>
+          <td style="border:1px solid #ccc;padding:8px;">${l.before} → ${l.after}</td>
+          <td style="border:1px solid #ccc;padding:8px;">${esc(l.note||'')}</td>
+        </tr>`;
+      });
+      html += `</tbody></table>`;
+    }
+    html += `</div>`;
     
     const printWindow = window.open('', '_blank');
     printWindow.document.write(html);
     printWindow.document.close();
-    setTimeout(() => { printWindow.print(); }, 500); // 稍微延迟让图片加载
+    setTimeout(() => { printWindow.print(); }, 500);
+  });
+
+  /* ============ 批量操作与撤销 ============ */
+  function showUndo(text, cacheData) {
+    undoCache = { text: text, data: cacheData };
+    undoText.textContent = text;
+    undobar.classList.add('show');
+    clearTimeout(window.undoTimer);
+    window.undoTimer = setTimeout(() => { 
+      undobar.classList.remove('show'); 
+      undoCache = null; 
+    }, 6000);
+  }
+
+  btnUndo.addEventListener('click', async () => {
+    if (!undoCache) return;
+    undobar.classList.remove('show');
+    if (confirm('确定撤销刚才的删除操作吗？\n（注：云端出库暂不支持一键回滚，请手动重新入库）')) {
+      // 针对删除的撤销：把旧数据重新推回云端
+      if (undoCache.data.type === 'delete') {
+        for (const item of undoCache.data.items) {
+          const res = await db.from('items').insert(toCloudItem(item)).select().single();
+          if (res.data) {
+             const newId = res.data.id;
+             const itemLogs = undoCache.data.logs.filter(l => l.itemId === item.id);
+             for (const l of itemLogs) {
+               await db.from('logs').insert({
+                 item_id: newId, item_name: l.name, type: l.type, amount: l.amount,
+                 before_qty: l.before, after_qty: l.after, note: l.note, loc_path: l.locPath
+               });
+             }
+          }
+        }
+        alert('已成功撤销删除！');
+        loadFromCloud();
+      }
+      undoCache = null;
+    }
   });
 
   $('btnBatchOut').addEventListener('click', () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
-    alert('批量出库功能已准备，请单个操作以免出错。');
+    const selItems = items.filter(it => state.selectedIds.includes(it.id));
+    
+    const html = `<h2>批量出库</h2>
+      <div class="preview" style="margin-top:0">已选择 <b>${selItems.length}</b> 件物品，默认按先进先出扣减。</div>
+      <div class="batchpick" style="max-height:200px;overflow-y:auto;margin-top:12px;border:1px solid var(--line);padding:8px;border-radius:10px;">
+        ${selItems.map(it => `<div class="bp-item"><b>${esc(it.name)}</b> (当前库存: ${fmtInt(totalQty(it))} ${esc(it.unit)})</div><div class="field" style="margin:4px 0 8px 0;"><input type="number" step="1" min="1" placeholder="出库数量" class="batch-out-qty" data-id="${it.id}" style="padding:6px 10px;"></div>`).join('')}
+      </div>
+      <div class="field" style="margin-top:12px"><label>备注（可选）</label><input id="batchOutNote" placeholder="例如：日常消耗"></div>
+      <div class="actions"><button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button type="button" class="btn outbtn" id="bo-save">确认出库</button></div>`;
+      
+    openSheet(html, () => {
+      $('bo-save').addEventListener('click', async () => {
+        let hasAny = false;
+        const note = $('batchOutNote').value.trim();
+        const inputs = sheetEl.querySelectorAll('.batch-out-qty');
+        
+        for (const inp of inputs) {
+          const qty = clampInt(inp.value, 0);
+          if (qty > 0) {
+            hasAny = true;
+            const it = items.find(x => x.id === inp.dataset.id);
+            if (!it) continue;
+            const before = totalQty(it);
+            let remain = qty;
+            const sortedBatches = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
+            sortedBatches.forEach(b => { if (remain <= 0) return; const take = Math.min(remain, b.qty); b.qty -= take; remain -= take; });
+            it.batches = it.batches.filter(x => x.qty > 0);
+            
+            await saveItemToCloud(it);
+            await saveLogToCloud(it, 'out', qty, before, Math.max(0, before - qty), note, '');
+          }
+        }
+        if (!hasAny) return alert('请至少填写一个物品的出库数量');
+        state.selectedIds = []; state.selecting = false;
+        closeSheet(); loadFromCloud();
+        showUndo('批量出库完成', null);
+      });
+    });
   });
 
   $('btnBatchDel').addEventListener('click', async () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     if (!confirm(`确定要删除选中的 ${state.selectedIds.length} 件物品吗？`)) return;
+    const backItems = JSON.parse(JSON.stringify(items.filter(it => state.selectedIds.includes(it.id))));
+    const backLogs = JSON.parse(JSON.stringify(logs));
+    
     for (const id of state.selectedIds) { await db.from('items').delete().eq('id', id); }
     state.selectedIds = []; state.selecting = false; loadFromCloud();
+    showUndo(`已删除物品`, { type: 'delete', items: backItems, logs: backLogs });
   });
 
   $('btnShoppingList').addEventListener('click', () => {
@@ -1252,14 +1353,47 @@ footer{padding:20px 16px 30px;text-align:center}
   }
 
   $('fileInput').addEventListener('change', (e) => {
-    const f = e.target.files[0]; if (!f) return; const reader = new FileReader();
+    const f = e.target.files[0]; if (!f) return; 
+    const reader = new FileReader();
     reader.onload = async (ev) => {
       try {
         const data = JSON.parse(ev.target.result);
-        if (!confirm('将用备份覆盖当前数据，确定吗？')) return;
-        // 简单实现：批量插入到 Supabase 太慢，这里仅演示导入逻辑。实际使用时建议逐条 await saveItemToCloud
-        alert('由于云端限制，暂不支持直接覆盖全量 JSON，建议使用 CSV 导入补录新物品。');
-      } catch(err) { alert('格式错误'); }
+        if (!confirm(`警告：将用备份中的 ${data.items?.length || 0} 条物品覆盖当前云端数据！\n此操作会先删除目前的所有数据，是否继续？`)) return;
+        
+        // 1. 清空云端数据
+        await db.from('logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        await db.from('items').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        
+        // 2. 导入分类和位置
+        if (data.cats) { cats = data.cats; localStorage.setItem('hc_custom_cats', JSON.stringify(cats)); }
+        if (data.rooms) {
+          rooms = data.rooms; areas = data.areas || []; shelves = data.shelves || [];
+          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves}));
+        }
+        
+        // 3. 逐条插入物品
+        if (data.items) {
+          for (const it of data.items) {
+             const cleanItem = { ...it, id: '' };
+             const res = await db.from('items').insert(toCloudItem(cleanItem)).select().single();
+             if (res.data && data.logs) {
+               const newId = res.data.id;
+               const itemLogs = data.logs.filter(l => l.itemId === it.id);
+               for (const l of itemLogs) {
+                 await db.from('logs').insert({
+                   item_id: newId, item_name: l.name, type: l.type, amount: l.amount,
+                   before_qty: l.before, after_qty: l.after, note: l.note, loc_path: l.locPath
+                 });
+               }
+             }
+          }
+        }
+        alert('数据恢复成功！');
+        loadFromCloud();
+      } catch(err) { 
+        console.error(err);
+        alert('导入失败，文件格式可能已损坏'); 
+      }
     };
     reader.readAsText(f);
   });
@@ -1311,8 +1445,42 @@ footer{padding:20px 16px 30px;text-align:center}
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = '导入模板.csv'; a.click();
   }
 
-  $('xlsInput').addEventListener('change', (e) => {
-    const f = e.target.files[0]; if (!f) return; alert('CSV导入需逐条写入云端，请稍后体验。');
+   $('xlsInput').addEventListener('change', (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const text = String(ev.target.result).replace(/^\ufeff/, '');
+      const rows = text.split('\n').map(r => r.split(','));
+      if (rows.length < 2) return alert('文件为空或格式不对');
+      
+      const headers = rows[0].map(h => h.trim());
+      const map = {};
+      ['名称','品牌','分类','规格','单位','低库存','单价','条形码'].forEach(h => map[h] = headers.indexOf(h));
+      
+      if (map['名称'] === -1) return alert('缺少“名称”列');
+      
+      let successCount = 0;
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r[map['名称']]) continue;
+        const data = {
+          name: r[map['名称']]?.trim() || '',
+          brand: r[map['品牌']]?.trim() || '',
+          category: r[map['分类']]?.trim() || '其他',
+          spec: r[map['规格']]?.trim() || '',
+          unit: r[map['单位']]?.trim() || '个',
+          min: clampInt(r[map['低库存']], 0),
+          price: Number(r[map['单价']]) || 0,
+          barcode: r[map['条形码']]?.trim() || '',
+          photo: '', batches: []
+        };
+        const res = await db.from('items').insert(toCloudItem(data)).select().single();
+        if (res.data) successCount++;
+      }
+      alert(`成功导入 ${successCount} 条数据！`);
+      loadFromCloud();
+    };
+    reader.readAsText(f, 'UTF-8');
   });
 
   /* ============ 管理分类 ============ */

@@ -297,6 +297,16 @@ header {
     box-shadow: none;
   }
 }
+  /* 解决弹窗底部被挡住和间距太大的问题 */
+.sheet {
+  padding-bottom: calc(100px + env(safe-area-inset-bottom)) !important; /* 强制底部留出足够空间 */
+}
+/* 让置顶那一行的提示文字在手机上隐藏，省空间 */
+@media (max-width: 768px) {
+  .set-row .sr-sub {
+    display: none;
+  }
+}
 </style>
 </head>
 <body>
@@ -892,7 +902,12 @@ header {
       <div class="field"><label>条形码编号</label><div class="micwrap"><input class="mw-input" id="e-barcode" value="${esc(cur.barcode)}" placeholder="可扫码填入"><button type="button" class="micbtn" id="e-barcodeScan">📷</button><button type="button" class="micbtn" id="e-barcodeMic">🎤</button></div></div>
       <div class="grid3"><div class="field"><label>单位</label><input id="e-unit" value="${esc(cur.unit)}"></div><div class="field"><label>低库存提醒</label><input id="e-min" type="number" value="${cur.min}"></div><div class="field"><label>单价</label><input id="e-price" type="number" value="${cur.price}"></div></div>
       
-      <div class="set-row" style="padding:6px 0 12px"><div><div class="sr-label">置顶显示</div><div class="sr-sub">列表和分组内都会排在前面</div></div><div class="switch ${cur.pinned?'on':''}" id="e-pin"></div></div>
+      <div class="set-row" style="padding:8px 0; border-bottom:none; margin-bottom:4px;">
+  <div style="display:flex; align-items:center; gap:10px;">
+    <div class="sr-label" style="margin:0;">置顶显示</div>
+    <div class="switch ${cur.pinned?'on':''}" id="e-pin" style="transform:scale(0.8); transform-origin:left center;"></div>
+  </div>
+</div>
 
       <div class="field">
         <label>物品照片</label>

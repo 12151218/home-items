@@ -834,7 +834,17 @@ body.modal-open header {
   function closeSheet() { 
     maskEl.classList.remove('show'); 
     sheetEl.innerHTML = ''; 
-    document.body.classList.remove('modal-open'); // 恢复固定
+    document.body.classList.remove('modal-open'); // 移除类名
+    
+    // 魔法代码：稍微停顿一下再强制重绘，修复关闭弹窗后顶部无法恢复固定的 Bug
+    setTimeout(() => {
+      const header = document.querySelector('header');
+      if (header) {
+        header.style.display = 'none';
+        header.offsetHeight; // 触发浏览器重绘
+        header.style.display = '';
+      }
+    }, 50);
   }
   maskEl.addEventListener('click', e => { if (e.target === maskEl) closeSheet(); });
 

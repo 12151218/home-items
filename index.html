@@ -621,7 +621,8 @@ header {
   }
 
   function renderChips() {
-    const statuses = [ { k:'all', t:'全部' }, { k:'expiring', t:'临期', cls:'warnchip' }, { k:'expired', t:'含过期', cls:'dangerchip' }, { k:'empty', t:'已用完', cls:'empty' } ];
+    const statuses = [ { k:'all', t:'全部' }, { k:'expiring', t:'临期', cls:'warnchip' }, { k:'expired', t:'含过期', cls:'dangerchip' }, { k:'empty', t:'已用完', cls:'empty' },
+      { k:'noexpiry', t:'⚠️ 缺保质期' } ];
     chipsStatus.innerHTML = statuses.map(s => `<button class="chip ${state.status===s.k?'on '+s.cls:''}" data-status="${s.k}">${s.t}</button>`).join('');
     const catList = ['全部'].concat(cats);
     chipsCat.innerHTML = catList.map(c => `<button class="chip ${state.cat===c?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
@@ -713,6 +714,7 @@ header {
       if (state.status === 'expired' && !u.expired) return false;
       if (state.status === 'expiring' && !u.soon) return false;
       if (state.status === 'empty' && !isEmpty(it)) return false;
+      if (state.status === 'noexpiry' && !it.batches.some(b => !b.prodDate || b.shelfValue === 0)) return false;
       if (state.room !== '全部' && !it.batches.some(b => b.qty>0 && b.loc.room === state.room)) return false;
       if (state.loc !== '全部' && !it.batches.some(b => b.qty>0 && locKey(b.loc) === state.loc)) return false;
       if (state.keyword) {
@@ -729,10 +731,23 @@ header {
     const thumb = it.photo ? `<div class="thumb"><img src="${it.photo}"></div>` : `<div class="thumb">${ICONS[it.category]||'物'}</div>`;
     const sel = state.selecting ? `<div class="selectbox ${isSel?'on':''}" data-act="toggle-select" data-id="${it.id}"></div>` : '';
 
+    // 检查是否有缺保质期的批次
+    const hasNoExpiry = it.batches.some(b => !b.prodDate || b.shelfValue === 0);
+    const borderStyle = hasNoExpiry ? 'border-left-color: #8b5cf6;' : '';
+
+    // 基础标签
+    let tagsHtml = `<span class="tag cat">${esc(it.category)}</span>`;
+    if (hasNoExpiry) {
+      tagsHtml += `<span class="tag" style="background:#8b5cf6;color:#fff;">⚠️ 缺保质期</span>`;
+    }
+    if (u.expired) tagsHtml += `<span class="tag bad">含过期</span>`;
+    else if (u.soon) tagsHtml += `<span class="tag soon">临期</span>`;
+
     let batchHtml = '';
     if (it.batches.length) {
       batchHtml = '<div class="batchlist">' + it.batches.map(b => {
         const e = batchExpiry(b);
+        const missingExpiry = (!b.prodDate || b.shelfValue === 0);
         let dateTxt, cls = '';
         if (e) {
           if (e.days < 0) { dateTxt = `已过期 ${-e.days} 天`; cls = 'bad'; }
@@ -740,14 +755,22 @@ header {
           else if (e.days <= itemWarnDays(it)) { dateTxt = `剩 ${e.days} 天`; cls = 'soon'; }
           else { dateTxt = `剩 ${e.days} 天`; }
         } else { dateTxt = '未填保质期'; }
+        
         const lp = locPath(b.loc);
-        return `<div class="batchitem"><span class="bqty">${fmtInt(b.qty)}</span><span class="bunit">${esc(it.unit)}</span><span class="bdate ${cls}">${e ? fmtDate(e.date) : ''} ${dateTxt}</span>${lp ? `<span class="bloc">${esc(lp)}</span>` : ''}</div>`;
+        const bgStyle = missingExpiry ? 'background: rgba(139, 92, 246, 0.1); padding: 4px 6px; border-radius: 6px;' : '';
+        const dateDisplay = missingExpiry ? `<span style="color:#8b5cf6;font-weight:bold;">缺日期 ⚠️</span>` : `${e ? fmtDate(e.date) : ''} ${dateTxt}`;
+
+        return `<div class="batchitem" style="${bgStyle}">
+          <span class="bqty">${fmtInt(b.qty)}</span><span class="bunit">${esc(it.unit)}</span>
+          <span class="bdate ${cls}">${dateDisplay}</span>
+          ${lp ? `<span class="bloc">${esc(lp)}</span>` : ''}
+        </div>`;
       }).join('') + '</div>';
     }
 
-    return `<div class="card ${u.expired?'expired':(u.soon?'low':'')}" data-id="${it.id}">
+    return `<div class="card ${u.expired?'expired':(u.soon?'low':'')}" data-id="${it.id}" style="${borderStyle}">
       <div class="cardmain">${sel}${thumb}<div class="info"><div class="row1"><span class="name">${esc(it.name)}</span><span class="spec">${esc(it.spec)}</span>${it.pinned ? '📌' : ''}</div>
-      <div class="tags"><span class="tag cat">${it.category}</span>${u.expired?'<span class="tag bad">含过期</span>':(u.soon?'<span class="tag soon">临期</span>':'')}</div></div></div>
+      <div class="tags">${tagsHtml}</div></div></div>
       ${batchHtml}
       <div class="row2"><div class="stockbox"><span class="stocknum">${fmtInt(totalQty(it))}</span><span class="stockunit">合计 ${it.unit}</span></div>
       <div class="spacer"></div>${state.selecting?'':`<button class="actbtn in" data-act="move" data-type="in">入库</button><button class="actbtn out" data-act="move" data-type="out">出库</button><button class="linkbtn" data-act="detail">详情</button>`}</div></div>`;
@@ -758,8 +781,12 @@ header {
     const isSel = state.selectedIds.includes(it.id);
     const thumb = it.photo ? `<div class="cthumb"><img src="${it.photo}"></div>` : `<div class="cthumb">${ICONS[it.category]||'物'}</div>`;
     const sel = state.selecting ? `<div class="selectbox ${isSel?'on':''}" data-act="toggle-select" data-id="${it.id}" style="margin-right:0"></div>` : '';
-    return `<div class="crow ${u.expired?'expired':(u.soon?'low':'')}" data-id="${it.id}">
-      ${sel}${thumb}<div class="cinfo"><div class="crow1"><span class="cname">${esc(it.name)}</span>${it.pinned ? '📌' : ''}${u.expired?'<span class="tag bad">含过期</span>':(u.soon?'<span class="tag soon">临期</span>':'')}</div>
+    
+    const hasNoExpiry = it.batches.some(b => !b.prodDate || b.shelfValue === 0);
+    const borderStyle = hasNoExpiry ? 'border-left-color: #8b5cf6;' : '';
+
+    return `<div class="crow ${u.expired?'expired':(u.soon?'low':'')}" data-id="${it.id}" style="${borderStyle}">
+      ${sel}${thumb}<div class="cinfo"><div class="crow1"><span class="cname">${esc(it.name)}</span>${it.pinned ? '📌' : ''}${hasNoExpiry?'<span class="tag" style="background:#8b5cf6;color:#fff;">⚠️ 缺保质期</span>':''}${u.expired?'<span class="tag bad">含过期</span>':(u.soon?'<span class="tag soon">临期</span>':'')}</div>
       <div class="crow2"><span>${esc(it.category)}</span>${it.spec?`<span class="cspec">${esc(it.spec)}</span>`:''}</div></div>
       <div class="cstock"><div class="cnum">${fmtInt(totalQty(it))}</div><div class="cunit">${esc(it.unit)}</div></div>
       ${state.selecting?'':`<div class="cacts"><button class="actbtn in" data-act="move" data-type="in">入库</button><button class="actbtn out" data-act="move" data-type="out">出库</button><button class="linkbtn" data-act="detail">详情</button></div>`}

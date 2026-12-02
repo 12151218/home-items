@@ -280,32 +280,23 @@ footer{padding:20px 16px 30px;text-align:center}
   .p-foot{margin-top:16px;border-top:1px solid #bbb;padding-top:6px;font-size:10px;color:#666;display:flex;justify-content:space-between;}
   .p-empty{color:#777;font-size:12px;padding:20px 0;text-align:center}
 }
-/* 默认（电脑和平板）：固定整个顶部 */
-header {
-  position: -webkit-sticky;
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  background: var(--bg);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+/* 1. 平时状态：电脑和平板固定顶部 */
+@media (min-width: 600px) {
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--bg);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+  }
 }
 
-/* 针对手机（宽度小于 768px）及大部分平板：不固定顶部 */
-@media (max-width: 600px) {
-  header {
-    position: relative;
-    box-shadow: none;
-  }
-}
-  /* 解决弹窗底部被挡住和间距太大的问题 */
-.sheet {
-  padding-bottom: calc(100px + env(safe-area-inset-bottom)) !important; /* 强制底部留出足够空间 */
-}
-/* 让置顶那一行的提示文字在手机上隐藏，省空间 */
-@media (max-width: 768px) {
-  .set-row .sr-sub {
-    display: none;
-  }
+/* 2. 手机平时：不固定（啥也不写，默认就是跟随滚动） */
+
+/* 3. 任何时候（无论手机还是电脑），只要打开弹窗，强制取消固定 */
+body.modal-open header {
+  position: static !important;
+  box-shadow: none !important;
 }
 </style>
 </head>
@@ -834,9 +825,17 @@ header {
   sortSel.addEventListener('change', () => { meta.sort = sortSel.value; render(); });
   btnSelectMode.addEventListener('click', () => { state.selecting = !state.selecting; state.selectedIds = []; render(); });
   $('fab').addEventListener('click', () => openEditSheet(null));
-
-  function openSheet(html, bind) { sheetEl.innerHTML = html; maskEl.classList.add('show'); if (bind) bind(); }
-  function closeSheet() { maskEl.classList.remove('show'); sheetEl.innerHTML = ''; }
+  function openSheet(html, bind) { 
+    sheetEl.innerHTML = html; 
+    maskEl.classList.add('show'); 
+    document.body.classList.add('modal-open'); // 加上禁用滚动的类，解锁顶部
+    if (bind) bind(); 
+  }
+  function closeSheet() { 
+    maskEl.classList.remove('show'); 
+    sheetEl.innerHTML = ''; 
+    document.body.classList.remove('modal-open'); // 恢复固定
+  }
   maskEl.addEventListener('click', e => { if (e.target === maskEl) closeSheet(); });
 
   function attachMic(inputEl, btnEl) {

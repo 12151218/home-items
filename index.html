@@ -251,6 +251,15 @@ footer{padding:20px 16px 30px;text-align:center}
 .auth-box input:focus{border-color:var(--accent);} .auth-box .btn{width:100%;margin-top:8px;}
 .auth-error{color:var(--danger);font-size:12px;margin-bottom:10px;min-height:16px;}
 
+/* 针对手机屏幕优化紧凑列表 */
+@media (max-width: 600px) {
+  .crow { flex-wrap: wrap; padding: 12px; gap: 8px; }
+  .cinfo { flex: 1; }
+  .cstock { display: flex; align-items: baseline; gap: 4px; margin-left: auto; }
+  .cacts { width: 100%; justify-content: flex-end; margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 8px; }
+  .crow1 { margin-bottom: 4px; }
+}
+
 #printArea{display:none}
 @media print{
   @page{size:A4;margin:12mm 10mm} html,body{background:#fff!important;color:#000!important}
@@ -270,34 +279,6 @@ footer{padding:20px 16px 30px;text-align:center}
   .p-noimg{font-size:9px;color:#999}
   .p-foot{margin-top:16px;border-top:1px solid #bbb;padding-top:6px;font-size:10px;color:#666;display:flex;justify-content:space-between;}
   .p-empty{color:#777;font-size:12px;padding:20px 0;text-align:center}
-}
-/* 针对手机屏幕优化紧凑列表 */
-@media (max-width: 600px) {
-  .crow {
-    flex-wrap: wrap;
-    padding: 12px;
-    gap: 8px;
-  }
-  .cinfo {
-    flex: 1;
-  }
-  .cstock {
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-    margin-left: auto;
-  }
-  /* 让按钮区独占第二行 */
-  .cacts {
-    width: 100%;
-    justify-content: flex-end;
-    margin-top: 4px;
-    border-top: 1px dashed var(--line);
-    padding-top: 8px;
-  }
-  .crow1 {
-    margin-bottom: 4px;
-  }
 }
 </style>
 </head>
@@ -324,10 +305,10 @@ footer{padding:20px 16px 30px;text-align:center}
         <option value="urgency">临期优先</option>
         <option value="name">按名称</option>
         <option value="qty">按库存</option>
-        <option value="value">按价值</option>
+        <option value="pinned">按置顶</option>
       </select>
       <button class="viewbtn" id="viewBtn" type="button">按房间</button>
-      <button class="viewbtn" id="compactBtn" type="button">卡片</button>
+      <button class="viewbtn" id="compactBtn" type="button">紧凑</button>
       <button class="viewbtn" id="btnSelectMode" type="button">☑ 选择</button>
       <button class="iconbtn" id="btnScan" type="button">📷 扫码</button>
       <button class="iconbtn" id="btnSettings" type="button">⚙️ 设置</button>
@@ -412,7 +393,13 @@ footer{padding:20px 16px 30px;text-align:center}
   const fmtDate = (d) => d.getFullYear() + '-' + pad2(d.getMonth()+1) + '-' + pad2(d.getDate());
   const fmtDateTime = (d) => fmtDate(d) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
-  const parseDate = (s) => { if (!s) return null; const p = String(s).split('-'); if (p.length !== 3) return null; const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); return isNaN(d.getTime()) ? null : d; };
+  const parseDate = (s) => { 
+    if (!s) return null; 
+    const p = String(s).replace(/\//g, '-').split('-'); 
+    if (p.length !== 3) return null; 
+    const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); 
+    return isNaN(d.getTime()) ? null : d; 
+  };
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const addShelf = (d, val, unit) => { const x = new Date(d); if (unit === '天') x.setDate(x.getDate() + val); else if (unit === '年') x.setFullYear(x.getFullYear() + val); else x.setMonth(x.getMonth() + val); return x; };
   const dayDiff = (from, to) => { const a = new Date(from.getFullYear(), from.getMonth(), from.getDate()); const b = new Date(to.getFullYear(), to.getMonth(), to.getDate()); return Math.round((b - a) / 86400000); };
@@ -445,8 +432,22 @@ footer{padding:20px 16px 30px;text-align:center}
       warn_days: item.warnDays, barcode: item.barcode, batches: item.batches
     };
   }
+
+  async function saveConfigToCloud() {
+    const configItem = {
+      user_id: currentUser.id, name: '___SYS_CONFIG___', category: 'system', batches: [],
+      note: JSON.stringify({ cats, rooms, areas, shelves }),
+      spec: '', brand: '', unit: '', min_stock: 0, photo_url: '', price: 0, barcode: ''
+    };
+    const { data: exist } = await db.from('items').select('id').eq('name', '___SYS_CONFIG___').eq('user_id', currentUser.id);
+    if (exist && exist.length > 0) {
+      await db.from('items').update({ note: configItem.note }).eq('id', exist[0].id);
+    } else {
+      await db.from('items').insert(configItem);
+    }
+  }
+
   async function loadFromCloud() {
-    // 1. 优先读取云端的自定义分类和位置
     try {
       const { data: configData } = await db.from('items').select('note').eq('name', '___SYS_CONFIG___').eq('user_id', currentUser.id).maybeSingle();
       if (configData && configData.note) {
@@ -458,26 +459,15 @@ footer{padding:20px 16px 30px;text-align:center}
       }
     } catch(e) { console.error('读取云端配置失败', e); }
 
-    // 2. 从云端拉取物品（过滤掉那个隐藏的配置项）
     const { data: dbItems, error: err1 } = await db.from('items').select('*').neq('name', '___SYS_CONFIG___').order('created_at', { ascending: false });
     if (err1) { console.error(err1); return; }
     items = dbItems.map(fromCloudItem);
-    
-    // ... (后面的代码不用动，直到 render 和 checkOverdueAlert)
-
 
     const { data: dbLogs, error: err2 } = await db.from('logs').select('*').order('created_at', { ascending: false }).limit(500);
     if (err2) { console.error(err2); }
     logs = (dbLogs || []).map(l => ({
       id: l.id, time: new Date(l.created_at).getTime(), itemId: l.item_id, name: l.item_name,
       unit: l.unit || '个', type: l.type, amount: l.amount, before: l.before_qty, after: l.after_qty, note: l.note, locPath: l.loc_path
-    }));
-
-    // 3. 将云端物品里出现的新位置，补充到现有列表中（不覆盖已删除的，只增加新的）
-    items.forEach(it => it.batches.forEach(b => {
-      if (b.loc.room && !rooms.includes(b.loc.room)) rooms.push(b.loc.room);
-      if (b.loc.area && !areas.includes(b.loc.area)) areas.push(b.loc.area);
-      if (b.loc.shelf && !shelves.includes(b.loc.shelf)) shelves.push(b.loc.shelf);
     }));
 
     render();
@@ -495,24 +485,7 @@ footer{padding:20px 16px 30px;text-align:center}
     if (res.error) { alert('保存失败：' + res.error.message); return false; }
     return true;
   }
-  async function saveConfigToCloud() {
-    const configItem = {
-      user_id: currentUser.id,
-      name: '___SYS_CONFIG___', // 特殊名字，用来识别
-      category: 'system',
-      batches: [],
-      note: JSON.stringify({ cats, rooms, areas, shelves }), // 把配置存进备注里
-      spec: '', brand: '', unit: '', min_stock: 0, photo_url: '', price: 0, barcode: ''
-    };
 
-    const { data: exist } = await db.from('items').select('id').eq('name', '___SYS_CONFIG___').eq('user_id', currentUser.id);
-    
-    if (exist && exist.length > 0) {
-      await db.from('items').update({ note: configItem.note }).eq('id', exist[0].id);
-    } else {
-      await db.from('items').insert(configItem);
-    }
-  }
   async function saveLogToCloud(it, type, amount, before, after, note, locPath) {
     const log = { item_id: it.id, item_name: it.name, type: type, amount: amount, before_qty: before, after_qty: after, note: note, loc_path: locPath };
     const { data, error } = await db.from('logs').insert(log).select().single();
@@ -650,9 +623,19 @@ footer{padding:20px 16px 30px;text-align:center}
     const renderOne = meta.compact ? crowHTML : cardHTML;
     if (!arr.length) { listEl.innerHTML = '<div class="empty">没有匹配的物品</div>'; return; }
     arr.sort((a,b) => {
+      if (meta.sort === 'pinned') {
+        if (a.pinned && !b.pinned) return -1;
+        if (!a.pinned && b.pinned) return 1;
+        return a.name.localeCompare(b.name);
+      }
       if (meta.sort === 'name') return a.name.localeCompare(b.name);
       if (meta.sort === 'qty') return totalQty(a) - totalQty(b);
       if (meta.sort === 'value') return (totalQty(b)*b.price) - (totalQty(a)*a.price);
+      
+      // 默认临期优先：置顶永远在最前面
+      if (a.pinned && !b.pinned) return -1;
+      if (!a.pinned && b.pinned) return 1;
+
       const ua = itemUrgency(a), ub = itemUrgency(b);
       const sa = ua.expired?0:(ua.soon?1:2), sb = ub.expired?0:(ub.soon?1:2);
       return sa - sb || a.name.localeCompare(b.name);
@@ -684,7 +667,6 @@ footer{padding:20px 16px 30px;text-align:center}
     const thumb = it.photo ? `<div class="thumb"><img src="${it.photo}"></div>` : `<div class="thumb">${ICONS[it.category]||'物'}</div>`;
     const sel = state.selecting ? `<div class="selectbox ${isSel?'on':''}" data-act="toggle-select" data-id="${it.id}"></div>` : '';
 
-    // 生成批次明细 HTML
     let batchHtml = '';
     if (it.batches.length) {
       batchHtml = '<div class="batchlist">' + it.batches.map(b => {
@@ -696,31 +678,17 @@ footer{padding:20px 16px 30px;text-align:center}
           else if (e.days <= itemWarnDays(it)) { dateTxt = `剩 ${e.days} 天`; cls = 'soon'; }
           else { dateTxt = `剩 ${e.days} 天`; }
         } else { dateTxt = '未填保质期'; }
-        
         const lp = locPath(b.loc);
-        return `<div class="batchitem">
-          <span class="bqty">${fmtInt(b.qty)}</span><span class="bunit">${esc(it.unit)}</span>
-          <span class="bdate ${cls}">${e ? fmtDate(e.date) : ''} ${dateTxt}</span>
-          ${lp ? `<span class="bloc">${esc(lp)}</span>` : ''}
-        </div>`;
+        return `<div class="batchitem"><span class="bqty">${fmtInt(b.qty)}</span><span class="bunit">${esc(it.unit)}</span><span class="bdate ${cls}">${e ? fmtDate(e.date) : ''} ${dateTxt}</span>${lp ? `<span class="bloc">${esc(lp)}</span>` : ''}</div>`;
       }).join('') + '</div>';
     }
 
     return `<div class="card ${u.expired?'expired':(u.soon?'low':'')}" data-id="${it.id}">
-      <div class="cardmain">
-        ${sel}${thumb}
-        <div class="info">
-          <div class="row1"><span class="name">${esc(it.name)}</span><span class="spec">${esc(it.spec)}</span></div>
-          <div class="tags"><span class="tag cat">${it.category}</span>${u.expired?'<span class="tag bad">含过期</span>':(u.soon?'<span class="tag soon">临期</span>':'')}</div>
-        </div>
-      </div>
+      <div class="cardmain">${sel}${thumb}<div class="info"><div class="row1"><span class="name">${esc(it.name)}</span><span class="spec">${esc(it.spec)}</span>${it.pinned ? '📌' : ''}</div>
+      <div class="tags"><span class="tag cat">${it.category}</span>${u.expired?'<span class="tag bad">含过期</span>':(u.soon?'<span class="tag soon">临期</span>':'')}</div></div></div>
       ${batchHtml}
-      <div class="row2">
-        <div class="stockbox"><span class="stocknum">${fmtInt(totalQty(it))}</span><span class="stockunit">合计 ${it.unit}</span></div>
-        <div class="spacer"></div>
-        ${state.selecting?'':`<button class="actbtn in" data-act="move" data-type="in">入库</button><button class="actbtn out" data-act="move" data-type="out">出库</button><button class="linkbtn" data-act="detail">详情</button>`}
-      </div>
-    </div>`;
+      <div class="row2"><div class="stockbox"><span class="stocknum">${fmtInt(totalQty(it))}</span><span class="stockunit">合计 ${it.unit}</span></div>
+      <div class="spacer"></div>${state.selecting?'':`<button class="actbtn in" data-act="move" data-type="in">入库</button><button class="actbtn out" data-act="move" data-type="out">出库</button><button class="linkbtn" data-act="detail">详情</button>`}</div></div>`;
   }
   
   function crowHTML(it) {
@@ -729,7 +697,7 @@ footer{padding:20px 16px 30px;text-align:center}
     const thumb = it.photo ? `<div class="cthumb"><img src="${it.photo}"></div>` : `<div class="cthumb">${ICONS[it.category]||'物'}</div>`;
     const sel = state.selecting ? `<div class="selectbox ${isSel?'on':''}" data-act="toggle-select" data-id="${it.id}" style="margin-right:0"></div>` : '';
     return `<div class="crow ${u.expired?'expired':(u.soon?'low':'')}" data-id="${it.id}">
-      ${sel}${thumb}<div class="cinfo"><div class="crow1"><span class="cname">${esc(it.name)}</span>${u.expired?'<span class="tag bad">含过期</span>':(u.soon?'<span class="tag soon">临期</span>':'')}</div>
+      ${sel}${thumb}<div class="cinfo"><div class="crow1"><span class="cname">${esc(it.name)}</span>${it.pinned ? '📌' : ''}${u.expired?'<span class="tag bad">含过期</span>':(u.soon?'<span class="tag soon">临期</span>':'')}</div>
       <div class="crow2"><span>${esc(it.category)}</span>${it.spec?`<span class="cspec">${esc(it.spec)}</span>`:''}</div></div>
       <div class="cstock"><div class="cnum">${fmtInt(totalQty(it))}</div><div class="cunit">${esc(it.unit)}</div></div>
       ${state.selecting?'':`<div class="cacts"><button class="actbtn in" data-act="move" data-type="in">入库</button><button class="actbtn out" data-act="move" data-type="out">出库</button><button class="linkbtn" data-act="detail">详情</button></div>`}
@@ -765,78 +733,60 @@ footer{padding:20px 16px 30px;text-align:center}
   function closeSheet() { maskEl.classList.remove('show'); sheetEl.innerHTML = ''; }
   maskEl.addEventListener('click', e => { if (e.target === maskEl) closeSheet(); });
 
-   function attachMic(inputEl, btnEl) {
+  function attachMic(inputEl, btnEl) {
     if (!btnEl) return; 
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition; 
-    
-    // 如果不支持浏览器原生语音识别
     if (!SR){ 
       btnEl.textContent = '⌨️'; 
-      btnEl.title = '请点击输入框，使用系统输入法自带的语音功能';
-      btnEl.addEventListener('click', function(){
-        inputEl.focus();
-        alert('您的浏览器不支持内置语音识别。\n请点击输入框，在弹出的手机键盘上使用自带的语音（麦克风）按键进行输入。');
-      });
+      btnEl.addEventListener('click', function(){ inputEl.focus(); alert('您的浏览器不支持内置语音识别，请点击输入框使用手机输入法自带语音。'); });
       return; 
     }
-    
     var rec = null, recording = false;
     btnEl.addEventListener('click', function(e){
-      e.preventDefault(); // 防止点击按钮触发其他默认行为
-      
-      // 关键修复：在手机上，必须先让输入框聚焦，才能调起麦克风权限
-      inputEl.focus(); 
-
-      if (recording && rec){ 
-        rec.stop(); 
-        return; 
-      }
-      
+      e.preventDefault(); inputEl.focus(); 
+      if (recording && rec){ rec.stop(); return; }
       try { 
-        rec = new SR(); 
-        rec.lang = 'zh-CN'; 
-        rec.interimResults = false; 
-        rec.maxAlternatives = 1; 
-        
-        rec.onstart = function() {
-          btnEl.classList.add('rec');
-          btnEl.textContent = '🔴'; 
-          inputEl.placeholder = '请说话...';
-        };
-
+        rec = new SR(); rec.lang = 'zh-CN'; rec.interimResults = false; rec.maxAlternatives = 1; 
+        rec.onstart = function() { btnEl.classList.add('rec'); btnEl.textContent = '🔴'; inputEl.placeholder = '请说话...'; };
         rec.onresult = function(ev){ 
-          var text = ''; 
-          for (var i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript; 
-          // 确保输入框里的内容是追加的
-          inputEl.value = (inputEl.value ? inputEl.value : '') + text; 
-          inputEl.dispatchEvent(new Event('input', { bubbles: true })); 
+          var text = ''; for (var i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript; 
+          inputEl.value = (inputEl.value ? inputEl.value : '') + text; inputEl.dispatchEvent(new Event('input', { bubbles: true })); 
         }; 
-
-        rec.onerror = function(err){ 
-          console.error('语音识别错误:', err);
-          if (err.error === 'not-allowed') {
-            alert('麦克风权限被拒绝，请在手机设置中允许浏览器使用麦克风。');
-          }
-        }; 
-
-        rec.onend = function(){ 
-          recording = false; 
-          btnEl.classList.remove('rec'); 
-          btnEl.textContent = '🎤'; 
-          inputEl.placeholder = ''; 
-        }; 
-
-        rec.start(); 
-        recording = true; 
-      } catch(e){
-        alert('语音启动失败，请稍后重试。');
-      }
+        rec.onerror = function(err){ if (err.error === 'not-allowed') alert('麦克风权限被拒绝。'); }; 
+        rec.onend = function(){ recording = false; btnEl.classList.remove('rec'); btnEl.textContent = '🎤'; inputEl.placeholder = ''; }; 
+        rec.start(); recording = true; 
+      } catch(e){ alert('语音启动失败'); }
     });
+  }
+
+  /* ============ 扫码功能 ============ */
+  let html5QrCode = null;
+
+  // 顶部扫码入口（直接处理逻辑）
+  $('btnScan').addEventListener('click', () => {
+    const html = `<h2>扫码识别</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div class="actions" style="margin-top:20px"><button class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button></div>`;
+    openSheet(html, () => {
+      if (typeof Html5Qrcode === 'undefined') { alert('扫码库加载失败'); return; }
+      if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+        html5QrCode.stop(); closeSheet(); handleScan(text);
+      });
+    });
+  });
+
+  function handleScan(barcode) {
+    const exist = items.find(x => x.barcode === barcode);
+    if (exist) {
+      if (confirm(`已找到物品：${exist.name}\n是否直接入库？`)) openMoveSheet(exist, 'in');
+    } else {
+      openEditSheet(null);
+      setTimeout(() => { const b = $('e-barcode'); if (b) b.value = barcode; }, 300);
+    }
   }
 
   function openEditSheet(it) {
     const isEdit = !!it;
-    const cur = it || { name:'', brand:'', category:'其他', spec:'', unit:'', min:1, price:'', warnDays:0, note:'', photo:'', barcode:'' };
+    const cur = it || { name:'', brand:'', category:'其他', spec:'', unit:'', min:1, price:'', warnDays:0, note:'', photo:'', barcode:'', pinned: false };
     let curPhoto = cur.photo;
 
     const html = `<h2>${isEdit ? '编辑资料' : '添加物品'}</h2>
@@ -846,6 +796,8 @@ footer{padding:20px 16px 30px;text-align:center}
       <div class="field"><label>条形码编号</label><div class="micwrap"><input class="mw-input" id="e-barcode" value="${esc(cur.barcode)}" placeholder="可扫码填入"><button type="button" class="micbtn" id="e-barcodeScan">📷</button><button type="button" class="micbtn" id="e-barcodeMic">🎤</button></div></div>
       <div class="grid3"><div class="field"><label>单位</label><input id="e-unit" value="${esc(cur.unit)}"></div><div class="field"><label>低库存提醒</label><input id="e-min" type="number" value="${cur.min}"></div><div class="field"><label>单价</label><input id="e-price" type="number" value="${cur.price}"></div></div>
       
+      <div class="set-row" style="padding:6px 0 12px"><div><div class="sr-label">置顶显示</div><div class="sr-sub">列表和分组内都会排在前面</div></div><div class="switch ${cur.pinned?'on':''}" id="e-pin"></div></div>
+
       <div class="field">
         <label>物品照片</label>
         <div class="photo-row">
@@ -860,24 +812,30 @@ footer{padding:20px 16px 30px;text-align:center}
       <div class="actions"><button class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button class="btn primary" id="e-save">保存</button></div>`;
     
     openSheet(html, () => {
-      // 绑定语音
+      let pinned = cur.pinned;
+      $('e-pin').addEventListener('click', function() { pinned = !pinned; this.classList.toggle('on', pinned); });
+
       attachMic($('e-name'), $('e-nameMic'));
       attachMic($('e-spec'), $('e-specMic'));
       attachMic($('e-barcode'), $('e-barcodeMic'));
-            // 绑定弹窗内的扫码
+      attachMic($('e-note'), $('e-noteMic'));
+
+      // 修复：弹窗内的扫码，只把数据填入输入框，不跳转
       $('e-barcodeScan').addEventListener('click', () => {
         const scanHtml = `<h2>扫码录入</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div class="actions" style="margin-top:20px"><button type="button" class="btn ghost" id="scanCancelBtn">取消</button></div>`;
         openSheet(scanHtml, () => {
-          $('scanCancelBtn').addEventListener('click', () => { if(html5QrCode) html5QrCode.stop(); openEditSheet(cur); }); // 取消返回原来的编辑框
+          $('scanCancelBtn').addEventListener('click', () => { if(html5QrCode) html5QrCode.stop(); openEditSheet(cur); }); 
           if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
-                   html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+          html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
             html5QrCode.stop();
-            closeSheet(); // 先关掉扫码框
-            handleScan(text); // 交给统一的处理逻辑
+            openEditSheet(cur); // 重新打开编辑框
+            setTimeout(() => { 
+              const b = $('e-barcode'); 
+              if (b) b.value = text; 
+            }, 300);
           });
         });
       });
-      attachMic($('e-note'), $('e-noteMic'));
 
       const photoPrev = $('e-photoPrev'), photoInput = $('e-photoInput');
       const setPhoto = (p) => { curPhoto = p; if (p) { photoPrev.innerHTML = `<img src="${p}">`; photoPrev.classList.add('has'); } else { photoPrev.innerHTML = '<span>+</span>'; photoPrev.classList.remove('has'); } };
@@ -894,7 +852,6 @@ footer{padding:20px 16px 30px;text-align:center}
             const scale = Math.min(1, 250 / Math.max(img.width, img.height));
             canvas.width = img.width * scale; canvas.height = img.height * scale;
             const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            // 极度压缩，确保小于20KB
             setPhoto(canvas.toDataURL('image/jpeg', 0.5));
           };
           img.src = ev.target.result;
@@ -903,7 +860,7 @@ footer{padding:20px 16px 30px;text-align:center}
       });
 
       $('e-save').addEventListener('click', async () => {
-        const data = { name: $('e-name').value.trim(), brand: $('e-brand').value.trim(), category: $('e-cat').value, spec: $('e-spec').value.trim(), barcode: $('e-barcode').value.trim(), unit: $('e-unit').value.trim(), min: clampInt($('e-min').value, 1), price: Number($('e-price').value)||0, note: $('e-note').value.trim(), photo: curPhoto, batches: cur.batches||[] };
+        const data = { name: $('e-name').value.trim(), brand: $('e-brand').value.trim(), category: $('e-cat').value, spec: $('e-spec').value.trim(), barcode: $('e-barcode').value.trim(), unit: $('e-unit').value.trim(), min: clampInt($('e-min').value, 1), price: Number($('e-price').value)||0, note: $('e-note').value.trim(), photo: curPhoto, pinned: pinned, batches: cur.batches||[] };
         if (!data.name) return alert('名称不能为空');
         const success = await saveItemToCloud({ ...cur, ...data });
         if (success) { closeSheet(); loadFromCloud(); }
@@ -924,7 +881,7 @@ footer{padding:20px 16px 30px;text-align:center}
         <div class="sect" style="margin-top:0;padding-top:0;border-top:0">这批货的日期信息</div>
         <div class="grid2"><div class="field"><label>生产日期</label><input id="m-prod" type="date"></div><div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" placeholder="数值"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div></div>
         <div class="quick" style="margin-top:-4px;margin-bottom:10px">
-          <button type="button" data-q="90">3个月</button><button type="button" data-q="180">6个月</button><button type="button" data-q="365">1年</button><button type="button" data-q="730">2年</button>
+          <button type="button" data-q="90">3个月</button><button type="button" data-q="180">6个月</button><button type="button" data-q="270">9个月</button><button type="button" data-q="365">1年</button><button type="button" data-q="730">2年</button><button type="button" data-q="1095">3年</button>
         </div>
         <div class="grid2"><div class="field"><label>开封日期</label><input id="m-open" type="date"></div><div class="field"><label>开封后可用（天）</label><input id="m-openShelf" type="number" min="0" placeholder="可选"></div></div>
         <div class="field"><label>批次备注（可选）</label><input id="m-bnote" placeholder="例如：超市买的"></div>
@@ -943,11 +900,10 @@ footer{padding:20px 16px 30px;text-align:center}
       const amtEl = $('m-amount');
       if (type === 'in') { 
         bindLocPicker('m-loc', () => {}); 
-        // 绑定保质期快捷选项
         document.querySelectorAll('[data-q]').forEach(btn => {
           btn.addEventListener('click', () => {
             let val = parseInt(btn.dataset.q);
-            if (val === 90 || val === 180) { $('m-shelf').value = (val/30); $('m-shelfUnit').value = '月'; }
+            if (val === 90 || val === 180 || val === 270) { $('m-shelf').value = (val/30); $('m-shelfUnit').value = '月'; }
             else { $('m-shelf').value = (val/365); $('m-shelfUnit').value = '年'; }
           });
         });
@@ -1164,13 +1120,12 @@ footer{padding:20px 16px 30px;text-align:center}
       });
     });
   }
+
   $('btnPrint').addEventListener('click', () => {
     const arr = filteredItems();
     if (!arr.length) return alert('没有物品可打印');
-    
-    let html = `<div style="font-family:sans-serif;padding:20px">
-      <h2 style="text-align:center;margin-bottom:20px;">家庭消耗品清单</h2>
-      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+    let html = `<div style="font-family:sans-serif;padding:20px"><h2 style="text-align:center">家庭消耗品清单</h2>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:15px">
         <thead><tr style="background:#f0f0f0">
           <th style="border:1px solid #ccc;padding:8px;width:60px;">图片</th>
           <th style="border:1px solid #ccc;padding:8px;text-align:left;">名称 / 规格</th>
@@ -1179,7 +1134,6 @@ footer{padding:20px 16px 30px;text-align:center}
           <th style="border:1px solid #ccc;padding:8px;text-align:left;">存放位置</th>
           <th style="border:1px solid #ccc;padding:8px;text-align:left;">批次明细（数量/到期）</th>
         </tr></thead><tbody>`;
-        
     arr.forEach(it => {
       const locs = new Set();
       const bText = it.batches.map(b => {
@@ -1191,135 +1145,91 @@ footer{padding:20px 16px 30px;text-align:center}
           const weight = e.days < 0 || e.days <= itemWarnDays(it) ? 'bold' : 'normal';
           const tip = e.days < 0 ? `已过期${-e.days}天` : (e.days === 0 ? '今天到期' : `剩${e.days}天`);
           dateStr = `<span style="color:${color};font-weight:${weight}">${fmtDate(e.date)} (${tip})</span>`;
-        } else {
-          dateStr = '未填保质期';
-        }
+        } else { dateStr = '未填保质期'; }
         return `${b.qty}${it.unit} — ${dateStr}`;
       }).join('<br>');
-
       const imgHtml = it.photo ? `<img src="${it.photo}" style="width:40px;height:40px;object-fit:cover;border-radius:4px;">` : '无';
       const locStr = Array.from(locs).length ? Array.from(locs).join(', ') : '未指定';
-
-      html += `<tr>
-        <td style="border:1px solid #ccc;padding:8px;text-align:center;">${imgHtml}</td>
-        <td style="border:1px solid #ccc;padding:8px;"><div style="font-weight:bold;font-size:14px;">${esc(it.name)}</div><div style="color:#666;margin-top:4px;">${esc(it.brand)} ${esc(it.spec)}</div></td>
-        <td style="border:1px solid #ccc;padding:8px;text-align:center;">${esc(it.category)}</td>
-        <td style="border:1px solid #ccc;padding:8px;text-align:center;font-weight:bold;color:#2563eb;font-size:14px;">${totalQty(it)} ${it.unit}</td>
-        <td style="border:1px solid #ccc;padding:8px;">${esc(locStr)}</td>
-        <td style="border:1px solid #ccc;padding:8px;line-height:1.6;font-size:11px;">${bText}</td>
-      </tr>`;
+      html += `<tr><td style="border:1px solid #ccc;padding:8px;text-align:center;">${imgHtml}</td><td style="border:1px solid #ccc;padding:8px;"><div style="font-weight:bold;font-size:14px;">${esc(it.name)}</div><div style="color:#666;margin-top:4px;">${esc(it.brand)} ${esc(it.spec)}</div></td><td style="border:1px solid #ccc;padding:8px;text-align:center;">${esc(it.category)}</td><td style="border:1px solid #ccc;padding:8px;text-align:center;font-weight:bold;color:#2563eb;font-size:14px;">${totalQty(it)} ${it.unit}</td><td style="border:1px solid #ccc;padding:8px;">${esc(locStr)}</td><td style="border:1px solid #ccc;padding:8px;line-height:1.6;font-size:11px;">${bText}</td></tr>`;
     });
     html += `</tbody></table>`;
-    
-    // 追加流水
     if (meta.printWithLogs) {
-      html += `<h2 style="text-align:center;margin:30px 0 20px;">出入库流水（最近500条）</h2>
-      <table style="width:100%;border-collapse:collapse;font-size:12px;">
-        <thead><tr style="background:#f0f0f0">
-          <th style="border:1px solid #ccc;padding:8px;">时间</th>
-          <th style="border:1px solid #ccc;padding:8px;">物品</th>
-          <th style="border:1px solid #ccc;padding:8px;">类型</th>
-          <th style="border:1px solid #ccc;padding:8px;">数量</th>
-          <th style="border:1px solid #ccc;padding:8px;">余量变化</th>
-          <th style="border:1px solid #ccc;padding:8px;">备注</th>
-        </tr></thead><tbody>`;
+      html += `<h2 style="text-align:center;margin:30px 0 20px;">出入库流水（最近500条）</h2><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#f0f0f0"><th style="border:1px solid #ccc;padding:8px;">时间</th><th style="border:1px solid #ccc;padding:8px;">物品</th><th style="border:1px solid #ccc;padding:8px;">类型</th><th style="border:1px solid #ccc;padding:8px;">数量</th><th style="border:1px solid #ccc;padding:8px;">余量变化</th><th style="border:1px solid #ccc;padding:8px;">备注</th></tr></thead><tbody>`;
       logs.forEach(l => {
         const isIn = l.type === 'in';
-        html += `<tr>
-          <td style="border:1px solid #ccc;padding:8px;">${fmtDateTime(new Date(l.time))}</td>
-          <td style="border:1px solid #ccc;padding:8px;">${esc(l.name)}</td>
-          <td style="border:1px solid #ccc;padding:8px;color:${isIn ? '#16a34a' : '#ea580c'};font-weight:bold;">${isIn ? '入库' : '出库'}</td>
-          <td style="border:1px solid #ccc;padding:8px;">${isIn ? '+' : '-'}${l.amount}</td>
-          <td style="border:1px solid #ccc;padding:8px;">${l.before} → ${l.after}</td>
-          <td style="border:1px solid #ccc;padding:8px;">${esc(l.note||'')}</td>
-        </tr>`;
+        html += `<tr><td style="border:1px solid #ccc;padding:8px;">${fmtDateTime(new Date(l.time))}</td><td style="border:1px solid #ccc;padding:8px;">${esc(l.name)}</td><td style="border:1px solid #ccc;padding:8px;color:${isIn ? '#16a34a' : '#ea580c'};font-weight:bold;">${isIn ? '入库' : '出库'}</td><td style="border:1px solid #ccc;padding:8px;">${isIn ? '+' : '-'}${l.amount}</td><td style="border:1px solid #ccc;padding:8px;">${l.before} → ${l.after}</td><td style="border:1px solid #ccc;padding:8px;">${esc(l.note||'')}</td></tr>`;
       });
       html += `</tbody></table>`;
     }
     html += `</div>`;
-    
     const printWindow = window.open('', '_blank');
     printWindow.document.write(html);
     printWindow.document.close();
     setTimeout(() => { printWindow.print(); }, 500);
   });
 
-  /* ============ 批量操作与撤销 ============ */
-  function showUndo(text, cacheData) {
-    undoCache = { text: text, data: cacheData };
-    undoText.textContent = text;
-    undobar.classList.add('show');
-    clearTimeout(window.undoTimer);
-    window.undoTimer = setTimeout(() => { 
-      undobar.classList.remove('show'); 
-      undoCache = null; 
-    }, 6000);
-  }
-
-  btnUndo.addEventListener('click', async () => {
-    if (!undoCache) return;
-    undobar.classList.remove('show');
-    if (confirm('确定撤销刚才的删除操作吗？\n（注：云端出库暂不支持一键回滚，请手动重新入库）')) {
-      // 针对删除的撤销：把旧数据重新推回云端
-      if (undoCache.data.type === 'delete') {
-        for (const item of undoCache.data.items) {
-          const res = await db.from('items').insert(toCloudItem(item)).select().single();
-          if (res.data) {
-             const newId = res.data.id;
-             const itemLogs = undoCache.data.logs.filter(l => l.itemId === item.id);
-             for (const l of itemLogs) {
-               await db.from('logs').insert({
-                 item_id: newId, item_name: l.name, type: l.type, amount: l.amount,
-                 before_qty: l.before, after_qty: l.after, note: l.note, loc_path: l.locPath
-               });
-             }
-          }
-        }
-        alert('已成功撤销删除！');
-        loadFromCloud();
-      }
-      undoCache = null;
-    }
+  $('btnShoppingList').addEventListener('click', () => {
+    const lows = items.filter(isLow);
+    if (!lows.length) return alert('当前没有需要补货的物品，库存都很充足！');
+    let listHtml = lows.map(it => `<div style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px dashed #eee;"><div><div style="font-weight:600; font-size:15px; color:#333;">${esc(it.name)}</div><div style="font-size:12px; color:#888; margin-top:2px;">${esc(it.spec || '')} ${esc(it.brand || '')}</div></div><div style="color:#ef4444; font-weight:bold; font-size:15px; background:#fef0f0; padding:4px 10px; border-radius:6px;">剩 ${totalQty(it)} ${esc(it.unit)}</div></div>`).join('');
+    const html = `<h2>采购清单</h2><div class="preview" style="margin-top:0; margin-bottom:12px;">共 <b>${lows.length}</b> 件物品需要补货，请确认：</div><div style="max-height:50vh; overflow-y:auto; margin-bottom:15px;">${listHtml}</div><div class="actions" style="display:flex; gap:10px;"><button type="button" class="btn ghost" id="btnPrintShoppingList" style="flex:1;">导出PDF / 打印</button><button type="button" class="btn primary" id="btnCopyShoppingList" style="flex:1;">一键复制</button></div>`;
+    openSheet(html, () => {
+      $('btnCopyShoppingList').addEventListener('click', () => {
+        let text = '【家庭采购清单】\n';
+        lows.forEach(it => { text += `- ${it.name} ${it.spec ? '('+it.spec+')' : ''} 当前剩:${totalQty(it)} ${it.unit}\n`; });
+        navigator.clipboard.writeText(text).then(() => { alert('✅ 采购清单已复制到剪贴板！'); closeSheet(); }).catch(() => {
+          const textArea = document.createElement('textarea'); textArea.value = text; document.body.appendChild(textArea); textArea.select();
+          try { document.execCommand('copy'); alert('✅ 已复制！'); closeSheet(); } catch(e) { alert('复制失败'); }
+          document.body.removeChild(textArea);
+        });
+      });
+      $('btnPrintShoppingList').addEventListener('click', () => {
+        const dateStr = fmtDate(new Date());
+        let printHtml = `<html><head><meta charset="utf-8"><title>家庭采购清单</title><style>body { font-family: sans-serif; padding: 30px; color: #333; } h1 { text-align: center; font-size: 24px; margin-bottom: 5px; } .subtitle { text-align: center; font-size: 12px; color: #888; margin-bottom: 30px; } .item { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-bottom: 1px solid #ddd; } .item-info { flex: 1; } .item-name { font-size: 18px; font-weight: bold; } .item-desc { font-size: 14px; color: #666; margin-top: 4px; } .item-stock { font-size: 16px; font-weight: bold; color: #ef4444; border: 2px solid #ef4444; padding: 6px 12px; border-radius: 8px; } .footer { margin-top: 40px; text-align: center; font-size: 12px; color: #aaa; }</style></head><body><h1>家庭采购清单</h1><div class="subtitle">生成时间：${dateStr} · 共 ${lows.length} 件物品</div>`;
+        lows.forEach(it => { printHtml += `<div class="item"><div class="item-info"><div class="item-name">${esc(it.name)}</div><div class="item-desc">${esc(it.spec || '')} ${esc(it.brand || '')}</div></div><div class="item-stock">剩 ${totalQty(it)} ${esc(it.unit)}</div></div>`; });
+        printHtml += `<div class="footer">—— 由家庭物资管家自动生成 ——</div></body></html>`;
+        const printWindow = window.open('', '_blank'); printWindow.document.write(printHtml); printWindow.document.close(); setTimeout(() => { printWindow.print(); }, 500);
+      });
+    });
   });
+
+  function exportExcel() {
+    const arr = filteredItems(); if (!arr.length) return alert('没有物品可导出');
+    let html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>body{font-family:sans-serif;font-size:12px;} th{background:#f0f0f0;font-weight:bold;} td{border:1px solid #ccc;padding:4px;} .red{color:red;font-weight:bold;} .orange{color:#d97706;font-weight:bold;}</style></head><body><h2>家庭消耗品清单</h2><table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;"><tr><th>图片</th><th>名称</th><th>品牌</th><th>分类</th><th>规格</th><th>总库存</th><th>位置</th><th>批次明细 (数量 / 生产日期 / 到期时间)</th></tr>';
+    arr.forEach(it => {
+      const locs = new Set();
+      const bText = it.batches.map(b => { if (b.loc.room) locs.add(b.loc.room); const e = batchExpiry(b); let dateStr = ''; if (e) { const cls = e.days < 0 ? 'red' : (e.days <= itemWarnDays(it) ? 'orange' : ''); const tip = e.days < 0 ? `(已过期${-e.days}天)` : (e.days === 0 ? '(今天到期)' : `(剩${e.days}天)`); dateStr = `<span class="${cls}">${fmtDate(e.date)} ${tip}</span>`; } else { dateStr = '未填写保质期'; } return `${b.qty} / ${b.prodDate||'无'} / ${dateStr}`; }).join('<br>');
+      const imgHtml = it.photo ? `<img src="${it.photo}" width="40" height="40">` : '无';
+      html += `<tr><td style="text-align:center;">${imgHtml}</td><td>${esc(it.name)}</td><td>${esc(it.brand)}</td><td>${esc(it.category)}</td><td>${esc(it.spec)}</td><td style="color:blue;font-weight:bold;text-align:center;">${totalQty(it)} ${esc(it.unit)}</td><td>${Array.from(locs).join(', ')}</td><td>${bText}</td></tr>`;
+    });
+    html += '</table>';
+    if (meta.printWithLogs) {
+      html += '<h2 style="margin-top:30px;">出入库流水记录</h2><table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;"><tr><th>时间</th><th>物品名称</th><th>类型</th><th>数量</th><th>余量变化</th><th>位置</th><th>备注</th></tr>';
+      logs.forEach(l => { const isIn = l.type === 'in'; html += `<tr><td>${fmtDateTime(new Date(l.time))}</td><td>${esc(l.name)}</td><td style="color:${isIn ? 'green' : 'orange'};font-weight:bold;">${isIn ? '入库' : '出库'}</td><td>${isIn ? '+' : '-'}${l.amount} ${esc(l.unit)}</td><td>${l.before} → ${l.after}</td><td>${esc(l.locPath||'')}</td><td>${esc(l.note||'')}</td></tr>`; });
+      html += '</table>';
+    }
+    html += '</body></html>';
+    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `消耗品清单-${fmtDate(new Date())}.xls`; a.click();
+  }
 
   $('btnBatchOut').addEventListener('click', () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     const selItems = items.filter(it => state.selectedIds.includes(it.id));
-    
-    const html = `<h2>批量出库</h2>
-      <div class="preview" style="margin-top:0">已选择 <b>${selItems.length}</b> 件物品，默认按先进先出扣减。</div>
-      <div class="batchpick" style="max-height:200px;overflow-y:auto;margin-top:12px;border:1px solid var(--line);padding:8px;border-radius:10px;">
-        ${selItems.map(it => `<div class="bp-item"><b>${esc(it.name)}</b> (当前库存: ${fmtInt(totalQty(it))} ${esc(it.unit)})</div><div class="field" style="margin:4px 0 8px 0;"><input type="number" step="1" min="1" placeholder="出库数量" class="batch-out-qty" data-id="${it.id}" style="padding:6px 10px;"></div>`).join('')}
-      </div>
-      <div class="field" style="margin-top:12px"><label>备注（可选）</label><input id="batchOutNote" placeholder="例如：日常消耗"></div>
-      <div class="actions"><button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button type="button" class="btn outbtn" id="bo-save">确认出库</button></div>`;
-      
+    const html = `<h2>批量出库</h2><div class="preview" style="margin-top:0">已选择 <b>${selItems.length}</b> 件物品，默认按先进先出扣减。</div><div class="batchpick" style="max-height:200px;overflow-y:auto;margin-top:12px;border:1px solid var(--line);padding:8px;border-radius:10px;">${selItems.map(it => `<div class="bp-item"><b>${esc(it.name)}</b> (当前库存: ${fmtInt(totalQty(it))} ${esc(it.unit)})</div><div class="field" style="margin:4px 0 8px 0;"><input type="number" step="1" min="1" placeholder="出库数量" class="batch-out-qty" data-id="${it.id}" style="padding:6px 10px;"></div>`).join('')}</div><div class="field" style="margin-top:12px"><label>备注（可选）</label><input id="batchOutNote" placeholder="例如：日常消耗"></div><div class="actions"><button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button type="button" class="btn outbtn" id="bo-save">确认出库</button></div>`;
     openSheet(html, () => {
       $('bo-save').addEventListener('click', async () => {
-        let hasAny = false;
-        const note = $('batchOutNote').value.trim();
-        const inputs = sheetEl.querySelectorAll('.batch-out-qty');
-        
+        let hasAny = false; const note = $('batchOutNote').value.trim(); const inputs = sheetEl.querySelectorAll('.batch-out-qty');
         for (const inp of inputs) {
           const qty = clampInt(inp.value, 0);
-          if (qty > 0) {
-            hasAny = true;
-            const it = items.find(x => x.id === inp.dataset.id);
-            if (!it) continue;
-            const before = totalQty(it);
-            let remain = qty;
-            const sortedBatches = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
+          if (qty > 0) { hasAny = true; const it = items.find(x => x.id === inp.dataset.id); if (!it) continue;
+            const before = totalQty(it); let remain = qty; const sortedBatches = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
             sortedBatches.forEach(b => { if (remain <= 0) return; const take = Math.min(remain, b.qty); b.qty -= take; remain -= take; });
-            it.batches = it.batches.filter(x => x.qty > 0);
-            
-            await saveItemToCloud(it);
-            await saveLogToCloud(it, 'out', qty, before, Math.max(0, before - qty), note, '');
+            it.batches = it.batches.filter(x => x.qty > 0); await saveItemToCloud(it); await saveLogToCloud(it, 'out', qty, before, Math.max(0, before - qty), note, '');
           }
         }
         if (!hasAny) return alert('请至少填写一个物品的出库数量');
-        state.selectedIds = []; state.selecting = false;
-        closeSheet(); loadFromCloud();
-        showUndo('批量出库完成', null);
+        state.selectedIds = []; state.selecting = false; closeSheet(); loadFromCloud();
       });
     });
   });
@@ -1327,109 +1237,16 @@ footer{padding:20px 16px 30px;text-align:center}
   $('btnBatchDel').addEventListener('click', async () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     if (!confirm(`确定要删除选中的 ${state.selectedIds.length} 件物品吗？`)) return;
-    const backItems = JSON.parse(JSON.stringify(items.filter(it => state.selectedIds.includes(it.id))));
-    const backLogs = JSON.parse(JSON.stringify(logs));
-    
     for (const id of state.selectedIds) { await db.from('items').delete().eq('id', id); }
     state.selectedIds = []; state.selecting = false; loadFromCloud();
-    showUndo(`已删除物品`, { type: 'delete', items: backItems, logs: backLogs });
-  });
-
-  $('btnShoppingList').addEventListener('click', () => {
-    const lows = items.filter(isLow);
-    if (!lows.length) return alert('当前没有需要补货的物品，库存都很充足！');
-    
-    // 拼装预览列表的 HTML
-    let listHtml = lows.map(it => `
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px dashed #eee;">
-        <div>
-          <div style="font-weight:600; font-size:15px; color:#333;">${esc(it.name)}</div>
-          <div style="font-size:12px; color:#888; margin-top:2px;">${esc(it.spec || '')} ${esc(it.brand || '')}</div>
-        </div>
-        <div style="color:#ef4444; font-weight:bold; font-size:15px; background:#fef0f0; padding:4px 10px; border-radius:6px;">
-          剩 ${totalQty(it)} ${esc(it.unit)}
-        </div>
-      </div>
-    `).join('');
-
-    const html = `<h2>采购清单</h2>
-      <div class="preview" style="margin-top:0; margin-bottom:12px;">共 <b>${lows.length}</b> 件物品需要补货，请确认：</div>
-      <div style="max-height:50vh; overflow-y:auto; margin-bottom:15px;">
-        ${listHtml}
-      </div>
-      <div class="actions" style="display:flex; gap:10px;">
-        <button type="button" class="btn ghost" id="btnPrintShoppingList" style="flex:1;">导出PDF / 打印</button>
-        <button type="button" class="btn primary" id="btnCopyShoppingList" style="flex:1;">一键复制</button>
-      </div>`;
-
-    openSheet(html, () => {
-      // 1. 一键复制逻辑
-      $('btnCopyShoppingList').addEventListener('click', () => {
-        let text = '【家庭采购清单】\n';
-        lows.forEach(it => { text += `- ${it.name} ${it.spec ? '('+it.spec+')' : ''} 当前剩:${totalQty(it)} ${it.unit}\n`; });
-        navigator.clipboard.writeText(text).then(() => {
-          alert('✅ 采购清单已复制到剪贴板，快去发给家人吧！');
-          closeSheet();
-        }).catch(() => {
-          const textArea = document.createElement('textarea');
-          textArea.value = text;
-          document.body.appendChild(textArea);
-          textArea.select();
-          try { document.execCommand('copy'); alert('✅ 已复制！'); closeSheet(); } 
-          catch(e) { alert('复制失败，请长按文字手动复制。'); }
-          document.body.removeChild(textArea);
-        });
-      });
-
-      // 2. 导出 PDF / 打印逻辑
-      $('btnPrintShoppingList').addEventListener('click', () => {
-        const dateStr = fmtDate(new Date());
-        
-        // 生成专门用于打印的干净 HTML
-        let printHtml = `
-        <html><head><meta charset="utf-8"><title>家庭采购清单</title>
-        <style>
-          body { font-family: -apple-system, sans-serif; padding: 30px; color: #333; }
-          h1 { text-align: center; font-size: 24px; margin-bottom: 5px; }
-          .subtitle { text-align: center; font-size: 12px; color: #888; margin-bottom: 30px; }
-          .item { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-bottom: 1px solid #ddd; }
-          .item-info { flex: 1; }
-          .item-name { font-size: 18px; font-weight: bold; }
-          .item-desc { font-size: 14px; color: #666; margin-top: 4px; }
-          .item-stock { font-size: 16px; font-weight: bold; color: #ef4444; border: 2px solid #ef4444; padding: 6px 12px; border-radius: 8px; }
-          .footer { margin-top: 40px; text-align: center; font-size: 12px; color: #aaa; }
-        </style></head><body>
-          <h1>家庭采购清单</h1>
-          <div class="subtitle">生成时间：${dateStr} · 共 ${lows.length} 件物品</div>`;
-
-        lows.forEach(it => {
-          printHtml += `
-          <div class="item">
-            <div class="item-info">
-              <div class="item-name">${esc(it.name)}</div>
-              <div class="item-desc">${esc(it.spec || '')} ${esc(it.brand || '')}</div>
-            </div>
-            <div class="item-stock">剩 ${totalQty(it)} ${esc(it.unit)}</div>
-          </div>`;
-        });
-
-        printHtml += `<div class="footer">—— 由家庭物资管家自动生成 ——</div></body></html>`;
-
-        // 打开新窗口进行打印（用户可直接选择“另存为PDF”）
-        const printWindow = window.open('', '_blank');
-        printWindow.document.write(printHtml);
-        printWindow.document.close();
-        setTimeout(() => { printWindow.print(); }, 500);
-      });
-    });
   });
 
   $('btnSettings').addEventListener('click', () => {
     const html = `<h2>设置与数据</h2>
       <div class="set-row"><div><div class="sr-label">默认预警天数</div><div class="sr-sub">物品未单独设置时使用</div></div><input type="number" id="setWarnDays" min="1" step="1" value="${meta.warnDays}"></div>
       <div class="set-row"><div><div class="sr-label">隐藏库存为 0 的物品</div><div class="sr-sub">可在状态筛选里切到“已用完”查看</div></div><div class="switch ${meta.hideEmpty?'on':''}" id="setHideEmpty"></div></div>
-      <div class="set-row"><div><div class="sr-label">导出 Excel 包含流水</div><div class="sr-sub">导出时将流水记录追加到表格末尾</div></div><div class="switch ${meta.printWithLogs?'on':''}" id="setExcelLogs"></div></div>
       <div class="set-row"><div><div class="sr-label">打开时过期提醒</div><div class="sr-sub">每天首次打开时弹窗提示过期物品</div></div><div class="switch ${meta.alertExpired?'on':''}" id="setAlertExpired"></div></div>
+      <div class="set-row"><div><div class="sr-label">打印/导出时包含流水</div><div class="sr-sub">在文件末尾追加流水记录</div></div><div class="switch ${meta.printWithLogs?'on':''}" id="setPrintLogs"></div></div>
       <div class="data-size">本地数据占用：<b>${(JSON.stringify(items).length/1024).toFixed(1)} KB</b><br>物品 ${items.length} 件 · 流水 ${logs.length} 条</div>
       
       <div class="sect">数据与工具</div>
@@ -1446,16 +1263,15 @@ footer{padding:20px 16px 30px;text-align:center}
         <button type="button" class="btn ghost" id="btnDownloadTpl">下载模板</button>
         <button type="button" class="btn ghost" id="btnImportCSV">CSV 批量导入</button>
       </div>
-      <div class="actions" style="margin-top:24px">
-        <button type="button" class="btn danger" id="btnLogout" style="width:100%;">退出当前账号</button>
-      </div>
-      <div class="actions" style="margin-top:24px"><button type="button" class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
+      <div class="actions" style="margin-top:24px"><button type="button" class="btn danger" id="btnLogout" style="width:100%;">退出当前账号</button></div>
+      <div class="actions" style="margin-top:12px"><button type="button" class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
     
     openSheet(html, () => {
       $('setWarnDays').addEventListener('change', function() { const v = clampInt(this.value, 30); this.value = Math.max(1, v); meta.warnDays = v; render(); });
       $('setHideEmpty').addEventListener('click', function() { meta.hideEmpty = !meta.hideEmpty; this.classList.toggle('on', meta.hideEmpty); renderList(); });
       $('setAlertExpired').addEventListener('click', function() { meta.alertExpired = !meta.alertExpired; this.classList.toggle('on', meta.alertExpired); });
-      $('setExcelLogs').addEventListener('click', function() { meta.printWithLogs = !meta.printWithLogs; this.classList.toggle('on', meta.printWithLogs); }); 
+      $('setPrintLogs').addEventListener('click', function() { meta.printWithLogs = !meta.printWithLogs; this.classList.toggle('on', meta.printWithLogs); });
+      
       $('btnManageCats').addEventListener('click', () => renderCatManager());
       $('btnManageLocs').addEventListener('click', () => renderLocManager());
       $('btnExportExcel').addEventListener('click', () => exportExcel());
@@ -1463,11 +1279,9 @@ footer{padding:20px 16px 30px;text-align:center}
       $('btnImportJSON').addEventListener('click', () => $('fileInput').click());
       $('btnDownloadTpl').addEventListener('click', () => downloadTpl());
       $('btnImportCSV').addEventListener('click', () => $('xlsInput').click());
-            $('btnLogout').addEventListener('click', async () => {
-        if(confirm('确定要退出登录吗？')){
-          await db.auth.signOut();
-          location.reload();
-        }
+      
+      $('btnLogout').addEventListener('click', async () => {
+        if(confirm('确定要退出登录吗？')){ await db.auth.signOut(); location.reload(); }
       });
     });
   });
@@ -1478,124 +1292,42 @@ footer{padding:20px 16px 30px;text-align:center}
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `消耗品备份-${fmtDate(new Date())}.json`; a.click();
   }
+
   $('fileInput').addEventListener('change', (e) => {
-    const f = e.target.files[0]; if (!f) return; 
-    const reader = new FileReader();
+    const f = e.target.files[0]; if (!f) return; const reader = new FileReader();
     reader.onload = async (ev) => {
       try {
         const data = JSON.parse(ev.target.result);
-        
         const isMerge = confirm(`点击“确定”将【合并】备份数据到现有云端，点击“取消”将【清空并覆盖】当前云端数据。\n（备份包含 ${data.items?.length || 0} 条物品）`);
-        
         if (!isMerge) {
           if (!confirm('⚠️ 警告：将彻底清空云端现有数据，确定吗？')) return;
           await db.from('logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
           await db.from('items').delete().neq('id', '00000000-0000-0000-0000-000000000000');
         }
-        
-        // 恢复分类和位置
-        if (data.cats) { cats = [...new Set([...cats, ...data.cats])]; localStorage.setItem('hc_custom_cats', JSON.stringify(cats)); }
-        if (data.rooms) {
-          rooms = [...new Set([...rooms, ...data.rooms])];
-          areas = [...new Set([...areas, ...(data.areas||[])])];
-          shelves = [...new Set([...shelves, ...(data.shelves||[])])];
-          localStorage.setItem('hc_custom_locs', JSON.stringify({rooms, areas, shelves}));
-        }
-        
+        if (data.cats) { cats = [...new Set([...cats, ...data.cats])]; }
+        if (data.rooms) { rooms = [...new Set([...rooms, ...data.rooms])]; areas = [...new Set([...areas, ...(data.areas||[])])]; shelves = [...new Set([...shelves, ...(data.shelves||[])])]; }
+        await saveConfigToCloud();
+
         if (data.items) {
           for (const it of data.items) {
              const cleanItem = { ...it, id: '' };
-             // 如果合并模式，检查是否已存在同名物品，存在则累加批次
              if (isMerge) {
                const exist = items.find(x => x.name === cleanItem.name && x.spec === cleanItem.spec);
-               if (exist) {
-                 exist.batches.push(...cleanItem.batches);
-                 await saveItemToCloud(exist);
-                 continue;
-               }
+               if (exist) { exist.batches.push(...cleanItem.batches); await saveItemToCloud(exist); continue; }
              }
-             // 插入新物品
              const res = await db.from('items').insert(toCloudItem(cleanItem)).select().single();
              if (res.data && data.logs) {
-               const newId = res.data.id;
-               const itemLogs = data.logs.filter(l => l.itemId === it.id);
-               for (const l of itemLogs) {
-                 await db.from('logs').insert({
-                   item_id: newId, item_name: l.name, type: l.type, amount: l.amount,
-                   before_qty: l.before, after_qty: l.after, note: l.note, loc_path: l.locPath
-                 });
-               }
+               const newId = res.data.id; const itemLogs = data.logs.filter(l => l.itemId === it.id);
+               for (const l of itemLogs) { await db.from('logs').insert({ item_id: newId, item_name: l.name, type: l.type, amount: l.amount, before_qty: l.before, after_qty: l.after, note: l.note, loc_path: l.locPath }); }
              }
           }
         }
-        alert('数据导入成功！');
-        loadFromCloud();
-      } catch(err) { 
-        console.error(err);
-        alert('导入失败，文件格式可能已损坏'); 
-      }
+        alert('数据导入成功！'); loadFromCloud();
+      } catch(err) { console.error(err); alert('导入失败，文件格式可能已损坏'); }
     };
     reader.readAsText(f);
   });
-  function exportExcel() {
-    const arr = filteredItems();
-    if (!arr.length) return alert('没有物品可导出');
-    
-    let html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>body{font-family:sans-serif;font-size:12px;} th{background:#f0f0f0;font-weight:bold;} td{border:1px solid #ccc;padding:4px;} .red{color:red;font-weight:bold;} .orange{color:#d97706;font-weight:bold;}</style></head><body>';
-    html += '<h2>家庭消耗品清单</h2><table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;">';
-    html += '<tr><th>图片</th><th>名称</th><th>品牌</th><th>分类</th><th>规格</th><th>总库存</th><th>位置</th><th>批次明细 (数量 / 生产日期 / 到期时间)</th></tr>';
-    
-    arr.forEach(it => {
-      const locs = new Set();
-      const bText = it.batches.map(b => {
-        if (b.loc.room) locs.add(b.loc.room);
-        const e = batchExpiry(b);
-        let dateStr = '';
-        if (e) {
-          const cls = e.days < 0 ? 'red' : (e.days <= itemWarnDays(it) ? 'orange' : '');
-          const tip = e.days < 0 ? `(已过期${-e.days}天)` : (e.days === 0 ? '(今天到期)' : `(剩${e.days}天)`);
-          dateStr = `<span class="${cls}">${fmtDate(e.date)} ${tip}</span>`;
-        } else { dateStr = '未填写保质期'; }
-        return `${b.qty} / ${b.prodDate||'无'} / ${dateStr}`;
-      }).join('<br>');
 
-      const imgHtml = it.photo ? `<img src="${it.photo}" width="40" height="40">` : '无';
-      html += `<tr>
-        <td style="text-align:center;">${imgHtml}</td>
-        <td>${esc(it.name)}</td><td>${esc(it.brand)}</td><td>${esc(it.category)}</td><td>${esc(it.spec)}</td>
-        <td style="color:blue;font-weight:bold;text-align:center;">${totalQty(it)} ${esc(it.unit)}</td>
-        <td>${Array.from(locs).join(', ')}</td>
-        <td>${bText}</td>
-      </tr>`;
-    });
-    html += '</table>';
-
-    // 追加流水
-    if (meta.printWithLogs) {
-      html += '<h2 style="margin-top:30px;">出入库流水记录</h2><table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;">';
-      html += '<tr><th>时间</th><th>物品名称</th><th>类型</th><th>数量</th><th>余量变化</th><th>位置</th><th>备注</th></tr>';
-      logs.forEach(l => {
-        const isIn = l.type === 'in';
-        html += `<tr>
-          <td>${fmtDateTime(new Date(l.time))}</td>
-          <td>${esc(l.name)}</td>
-          <td style="color:${isIn ? 'green' : 'orange'};font-weight:bold;">${isIn ? '入库' : '出库'}</td>
-          <td>${isIn ? '+' : '-'}${l.amount} ${esc(l.unit)}</td>
-          <td>${l.before} → ${l.after}</td>
-          <td>${esc(l.locPath||'')}</td>
-          <td>${esc(l.note||'')}</td>
-        </tr>`;
-      });
-      html += '</table>';
-    }
-    html += '</body></html>';
-    
-    const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `消耗品清单-${fmtDate(new Date())}.xls`; a.click();
-  }
-    
   function downloadTpl() {
     const csv = '\ufeff名称,品牌,分类,规格,单位,低库存,单价,条形码,数量,生产日期,保质期,保质期单位,房间,区域,层格\n抽纸,维达,纸品,120抽/包,包,5,12.5,690123456789,10,2024-01-01,12,月,储物间,货架,第一层\n';
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -1605,312 +1337,84 @@ footer{padding:20px 16px 30px;text-align:center}
   $('xlsInput').addEventListener('change', (e) => {
     const f = e.target.files[0]; if (!f) return;
     const reader = new FileReader();
-    
     reader.onload = async (ev) => {
       let text = String(ev.target.result).replace(/^\ufeff/, '');
-      
-      // 智能检测乱码：如果文本里出现大量替换字符(�)，说明编码不对
       if (text.includes('\uFFFD') || text.indexOf('名称') === -1) {
-        // 使用 GBK 编码重新读取
         const reader2 = new FileReader();
-        reader2.onload = (ev2) => {
-          processCSV(String(ev2.target.result).replace(/^\ufeff/, ''));
-        };
-        reader2.readAsText(f, 'GBK');
-        return;
+        reader2.onload = (ev2) => { processCSV(String(ev2.target.result).replace(/^\ufeff/, '')); };
+        reader2.readAsText(f, 'GBK'); return;
       }
-      
-      // 编码没问题，直接处理
       processCSV(text);
     };
-    
-    // 先尝试用 UTF-8 读
     reader.readAsText(f, 'UTF-8');
 
-        // 处理 CSV 的核心逻辑
     async function processCSV(text) {
       const rows = text.split(/\r?\n/).map(r => r.split(','));
       if (rows.length < 2) return alert('文件为空或格式不对');
-      
       const headers = rows[0].map(h => h.replace(/[\s\uFEFF\xA0]/g, '').trim());
       const map = {};
-      ['名称','品牌','分类','规格','单位','低库存','单价','条形码','数量','生产日期','保质期','保质期单位','房间','区域','层格'].forEach(h => {
-        map[h] = headers.indexOf(h);
-      });
-      
+      ['名称','品牌','分类','规格','单位','低库存','单价','条形码','数量','生产日期','保质期','保质期单位','房间','区域','层格'].forEach(h => { map[h] = headers.indexOf(h); });
       if (map['名称'] === -1) return alert(`无法识别表头。请确保第一行包含“名称”列。`);
       
       const isMerge = confirm('点击“确定”将【合并】同名物品的库存，点击“取消”将全部作为【新物品】录入。');
       let count = 0;
-      
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r[map['名称']] || !r[map['名称']].trim()) continue;
-        
         const name = r[map['名称']].trim();
         const spec = (r[map['规格']] || '').replace(/^"|"$/g, '').trim();
         const barcodeVal = (r[map['条形码']] || '').replace(/^"|"$/g, '').trim();
-        
-        // 处理日期（兼容斜杠并补零）
         let rawDate = (r[map['生产日期']] || '').replace(/^"|"$/g, '').trim();
-        if (rawDate) {
-           const p = rawDate.split(/[-/]/);
-           if (p.length === 3) rawDate = `${p[0]}-${p[1].padStart(2,'0')}-${p[2].padStart(2,'0')}`;
-        }
-
+        if (rawDate) { const p = rawDate.split(/[-/]/); if (p.length === 3) rawDate = `${p[0]}-${p[1].padStart(2,'0')}-${p[2].padStart(2,'0')}`; }
+        
         const batchQty = clampInt(r[map['数量']], 0);
         const batchShelfValue = clampInt(r[map['保质期']], 0);
         const batchShelfUnit = (r[map['保质期单位']] || '月').replace(/^"|"$/g, '').trim();
-        const batchLoc = normalizeLoc({ 
-           room: (r[map['房间']] || '').replace(/^"|"$/g, '').trim(), 
-           area: (r[map['区域']] || '').replace(/^"|"$/g, '').trim(), 
-           shelf: (r[map['层格']] || '').replace(/^"|"$/g, '').trim() 
-        });
+        const batchLoc = normalizeLoc({ room: (r[map['房间']] || '').replace(/^"|"$/g, '').trim(), area: (r[map['区域']] || '').replace(/^"|"$/g, '').trim(), shelf: (r[map['层格']] || '').replace(/^"|"$/g, '').trim() });
 
-        // 【第一层：找物品】只按 名称+规格 找，不管条码，只要名字和规格一样就是同一个物品
         let existingItem = null;
-        if (isMerge) {
-           existingItem = items.find(x => x.name === name && (x.spec || '') === spec);
-        }
+        if (isMerge) { existingItem = items.find(x => x.name === name && (x.spec || '') === spec); }
 
         if (existingItem) {
-           // 如果档案原来没条码，现在有了，补充进去
            if (!existingItem.barcode && barcodeVal) existingItem.barcode = barcodeVal;
-           
            if (batchQty > 0) {
-             // 【第二层：找批次】位置一样 + 生产日期一样
-             const sameBatch = existingItem.batches.find(b => 
-                b.prodDate === rawDate && 
-                locKey(b.loc) === locKey(batchLoc)
-             );
-
-             if (sameBatch) {
-               // 如果找到了，直接累加数量
-               sameBatch.qty += batchQty;
-             } else {
-               // 如果位置或日期不同，新建批次
-               existingItem.batches.push({
-                 id: uid(), qty: batchQty, prodDate: rawDate, 
-                 shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, 
-                 openDate: '', openShelfDays: 0, note: '', loc: batchLoc
-               });
-             }
+             const sameBatch = existingItem.batches.find(b => b.prodDate === rawDate && locKey(b.loc) === locKey(batchLoc));
+             if (sameBatch) { sameBatch.qty += batchQty; }
+             else { existingItem.batches.push({ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc }); }
            }
            await saveItemToCloud(existingItem);
         } else {
-           // 如果没有找到同名物品，直接新建
-           const newBatches = batchQty > 0 ? [{
-              id: uid(), qty: batchQty, prodDate: rawDate, 
-              shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, 
-              openDate: '', openShelfDays: 0, note: '', loc: batchLoc
-           }] : [];
-
-           const data = {
-             name: name, 
-             brand: (r[map['品牌']] || '').replace(/^"|"$/g, '').trim(), 
-             category: (r[map['分类']] || '其他').replace(/^"|"$/g, '').trim(),
-             spec: spec, 
-             unit: (r[map['单位']] || '个').replace(/^"|"$/g, '').trim(), 
-             min: clampInt(r[map['低库存']], 0),
-             price: Number(r[map['单价']]) || 0, 
-             barcode: barcodeVal,
-             photo: '', 
-             batches: newBatches
-           };
+           const newBatches = batchQty > 0 ? [{ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc }] : [];
+           const data = { name: name, brand: (r[map['品牌']] || '').replace(/^"|"$/g, '').trim(), category: (r[map['分类']] || '其他').replace(/^"|"$/g, '').trim(), spec: spec, unit: (r[map['单位']] || '个').replace(/^"|"$/g, '').trim(), min: clampInt(r[map['低库存']], 0), price: Number(r[map['单价']]) || 0, barcode: barcodeVal, photo: '', batches: newBatches };
            const res = await db.from('items').insert(toCloudItem(data)).select().single();
-           if (res.data && batchQty > 0) {
-             await db.from('logs').insert({
-                item_id: res.data.id, item_name: name, type: 'in', amount: batchQty,
-                before_qty: 0, after_qty: batchQty, note: '批量导入初始化', loc_path: locPath(batchLoc)
-             });
-           }
+           if (res.data && batchQty > 0) { await db.from('logs').insert({ item_id: res.data.id, item_name: name, type: 'in', amount: batchQty, before_qty: 0, after_qty: batchQty, note: '批量导入初始化', loc_path: locPath(batchLoc) }); }
         }
         count++;
       }
       alert(`成功导入/合并 ${count} 条物品数据！`);
       loadFromCloud();
     }
-
   });
 
-  /* ============ 管理分类 ============ */
   function renderCatManager() {
-    const html = `<h2>管理分类</h2>
-      <div class="sect" style="margin-top:0;padding-top:0;border-top:0">现有分类（数字为使用件数）</div>
-      <div class="catmanage" id="cat-list">
-        ${cats.map(c => {
-          const count = items.filter(it => it.category === c).length;
-          return `<span class="catpill">${esc(c)} <span style="color:var(--muted);font-size:11px">${count}</span><button type="button" class="x" data-delcat="${esc(c)}">x</button></span>`;
-        }).join('') || '<span style="font-size:12px;color:var(--muted)">暂无分类</span>'}
-      </div>
-      <div class="catadd" style="margin-top:10px">
-        <input id="newCatInput" placeholder="输入新分类名称" maxlength="20">
-        <button type="button" class="smallbtn" id="btnAddCat">添加</button>
-      </div>
-      <div class="actions" style="margin-top:24px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
-    
+    const html = `<h2>管理分类</h2><div class="sect" style="margin-top:0;padding-top:0;border-top:0">现有分类（数字为使用件数）</div><div class="catmanage" id="cat-list">${cats.map(c => { const count = items.filter(it => it.category === c).length; return `<span class="catpill">${esc(c)} <span style="color:var(--muted);font-size:11px">${count}</span><button type="button" class="x" data-delcat="${esc(c)}">x</button></span>`; }).join('') || '<span style="font-size:12px;color:var(--muted)">暂无分类</span>'}</div><div class="catadd" style="margin-top:10px"><input id="newCatInput" placeholder="输入新分类名称" maxlength="20"><button type="button" class="smallbtn" id="btnAddCat">添加</button></div><div class="actions" style="margin-top:24px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
     openSheet(html, () => {
-      $('btnAddCat').addEventListener('click', () => {
-        const v = $('newCatInput').value.trim();
-        if (!v) return;
-        if (cats.includes(v)) return alert('该分类已存在');
-        cats.push(v);
-        saveConfigToCloud(); // 修改这里：同步到云端
-        renderCatManager(); 
-      });
-      sheetEl.querySelectorAll('[data-delcat]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const c = btn.dataset.delcat;
-          const count = items.filter(it => it.category === c).length;
-          if (count > 0) return alert(`分类「${c}」下还有 ${count} 件物品，请先修改这些物品的分类。`);
-          if (cats.length <= 1) return alert('至少保留一个分类');
-          if (!confirm(`确定删除分类「${c}」吗？`)) return;
-          cats = cats.filter(x => x !== c);
-          saveConfigToCloud(); // 修改这里：同步到云端
-          renderCatManager();
-        });
-      });
+      $('btnAddCat').addEventListener('click', () => { const v = $('newCatInput').value.trim(); if (!v) return; if (cats.includes(v)) return alert('该分类已存在'); cats.push(v); saveConfigToCloud(); renderCatManager(); });
+      sheetEl.querySelectorAll('[data-delcat]').forEach(btn => { btn.addEventListener('click', () => { const c = btn.dataset.delcat; const count = items.filter(it => it.category === c).length; if (count > 0) return alert(`分类「${c}」下还有 ${count} 件物品，请先修改这些物品的分类。`); if (cats.length <= 1) return alert('至少保留一个分类'); if (!confirm(`确定删除分类「${c}」吗？`)) return; cats = cats.filter(x => x !== c); saveConfigToCloud(); renderCatManager(); }); });
     });
   }
 
-  /* ============ 管理位置 ============ */
   function renderLocManager() {
     function renderPills(list, type, title) {
       const pills = list.map(x => `<span class="catpill">${esc(x)}<button type="button" class="x" data-del-loc="${type}|${esc(x)}">x</button></span>`).join('') || '暂无';
-      return `<div class="sect">${title}</div><div class="catmanage" id="loc-list-${type}">${pills}</div>
-        <div class="catadd" style="margin-top:8px">
-          <input id="new-${type}-input" placeholder="新增${title}" maxlength="20">
-          <button type="button" class="smallbtn" data-add-loc="${type}">添加</button>
-        </div>`;
+      return `<div class="sect">${title}</div><div class="catmanage" id="loc-list-${type}">${pills}</div><div class="catadd" style="margin-top:8px"><input id="new-${type}-input" placeholder="新增${title}" maxlength="20"><button type="button" class="smallbtn" data-add-loc="${type}">添加</button></div>`;
     }
-
-    const html = `<h2>管理位置</h2>
-      ${renderPills(rooms, 'room', '房间（一级）')}
-      ${renderPills(areas, 'area', '区域（二级）')}
-      ${renderPills(shelves, 'shelf', '层格（三级）')}
-      <div class="actions" style="margin-top:24px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
-    
+    const html = `<h2>管理位置</h2>${renderPills(rooms, 'room', '房间（一级）')}${renderPills(areas, 'area', '区域（二级）')}${renderPills(shelves, 'shelf', '层格（三级）')}<div class="actions" style="margin-top:24px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
     openSheet(html, () => {
-      // 添加位置
-      sheetEl.querySelectorAll('[data-add-loc]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const type = btn.dataset.addLoc;
-          const val = $(`new-${type}-input`).value.trim();
-          if (!val) return;
-          const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves);
-          if (arr.includes(val)) return alert('该位置已存在');
-          arr.push(val);
-          saveConfigToCloud();
-          setTimeout(() => renderLocManager(), 50); // 微调：延迟 50ms 重绘，确保存完再渲染
-        });
-      });
-
-      // 删除位置
-      sheetEl.querySelectorAll('[data-del-loc]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const parts = btn.dataset.delLoc.split('|');
-          const type = parts[0]; const v = parts[1];
-          const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves);
-          
-          let inUse = false;
-          items.forEach(it => it.batches.forEach(b => { if (b.loc[type] === v) inUse = true; }));
-          if (inUse) return alert(`位置「${v}」有批次正在使用，请先修改相关批次的位置后再删除。`);
-          
-          if (!confirm(`确定删除位置「${v}」吗？`)) return;
-          const idx = arr.indexOf(v);
-          if (idx > -1) arr.splice(idx, 1);
-          saveConfigToCloud(); // 修改这里：同步到云端
-          setTimeout(() => renderLocManager(), 50); // 微调：延迟 50ms 重绘
-        });
-      });
+      sheetEl.querySelectorAll('[data-add-loc]').forEach(btn => { btn.addEventListener('click', () => { const type = btn.dataset.addLoc; const val = $(`new-${type}-input`).value.trim(); if (!val) return; const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves); if (arr.includes(val)) return alert('该位置已存在'); arr.push(val); saveConfigToCloud(); renderLocManager(); }); });
+      sheetEl.querySelectorAll('[data-del-loc]').forEach(btn => { btn.addEventListener('click', () => { const parts = btn.dataset.delLoc.split('|'); const type = parts[0]; const v = parts[1]; const arr = type === 'room' ? rooms : (type === 'area' ? areas : shelves); let inUse = false; items.forEach(it => it.batches.forEach(b => { if (b.loc[type] === v) inUse = true; })); if (inUse) return alert(`位置「${v}」有批次正在使用，请先修改相关批次的位置后再删除。`); if (!confirm(`确定删除位置「${v}」吗？`)) return; const idx = arr.indexOf(v); if (idx > -1) arr.splice(idx, 1); saveConfigToCloud(); renderLocManager(); }); });
     });
   }
-
-  // 扫码
-  let html5QrCode = null;
-  $('btnScan').addEventListener('click', () => {
-    const html = `<h2>扫码识别</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div class="actions" style="margin-top:20px"><button class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button></div>`;
-    openSheet(html, () => {
-      if (typeof Html5Qrcode === 'undefined') { alert('扫码库加载失败'); return; }
-      if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
-      html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
-        html5QrCode.stop(); closeSheet(); handleScan(text);
-      });
-    });
-  });
-  async function handleScan(barcode) {
-    const exist = items.find(x => x.barcode === barcode);
-    
-    if (exist) {
-      // 已经有这个条码了，直接问是否入库
-      if (confirm(`已找到条形码对应的物品：\n${exist.name}\n是否直接入库？`)) {
-        openMoveSheet(exist, 'in');
-      }
-    } else {
-      // 没找到条码。询问是新建，还是绑定到已有物品
-      if (confirm(`未找到此条形码对应的物品。\n点击“确定”新建物品，点击“取消”去绑定已登记物品。`)) {
-        // 新建
-        openEditSheet(null);
-        setTimeout(() => { const b = $('e-barcode'); if (b) b.value = barcode; }, 300);
-      } else {
-        // 去绑定已有物品
-        openBindItemSheet(barcode);
-      }
-    }
-  }
-
-  // 新增一个用于绑定已有物品的面板
-  function openBindItemSheet(barcode) {
-    const html = `<h2>绑定已有物品</h2>
-      <div class="preview" style="margin-top:0">将条形码 <b>${esc(barcode)}</b> 绑定到一个已登记的物品上。</div>
-      <div class="field" style="margin-top:12px">
-        <label>搜索要绑定的物品名称</label>
-        <input id="bind-search" placeholder="输入名称搜索..." onkeyup="filterBindList('${esc(barcode)}')">
-      </div>
-      <div id="bind-list" style="max-height:300px;overflow-y:auto;margin-top:10px;">
-        ${renderBindList(barcode, '')}
-      </div>
-      <div class="actions">
-        <button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button>
-      </div>`;
-    openSheet(html);
-  }
-
-  // 渲染可绑定的物品列表
-  function renderBindList(barcode, keyword) {
-    const arr = items.filter(it => it.name.includes(keyword) || (it.spec||'').includes(keyword));
-    if (!arr.length) return '<div class="log-empty">没有找到匹配的物品</div>';
-    
-    return arr.map(it => `
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px solid var(--line);">
-        <div>
-          <div style="font-weight:600;font-size:14px;">${esc(it.name)}</div>
-          <div style="font-size:12px;color:var(--muted);">${esc(it.spec||'')}</div>
-        </div>
-        <button class="smallbtn" onclick="doBindItem('${it.id}', '${esc(barcode)}')">绑定此物</button>
-      </div>
-    `).join('');
-  }
-
-  // 供搜索框调用的过滤函数
-  window.filterBindList = function(barcode) {
-    const kw = document.getElementById('bind-search').value.trim();
-    document.getElementById('bind-list').innerHTML = renderBindList(barcode, kw);
-  };
-
-  // 执行绑定操作
-  window.doBindItem = async function(itemId, barcode) {
-    const it = items.find(x => x.id === itemId);
-    if (!it) return;
-    it.barcode = barcode;
-    const ok = await saveItemToCloud(it);
-    if (ok) {
-      closeSheet();
-      alert('绑定成功！以后扫这个码就会直接识别为该物品了。');
-      loadFromCloud();
-    }
-  };
-  
 
   checkSession();
 })();

@@ -280,6 +280,14 @@ footer{padding:20px 16px 30px;text-align:center}
   .p-foot{margin-top:16px;border-top:1px solid #bbb;padding-top:6px;font-size:10px;color:#666;display:flex;justify-content:space-between;}
   .p-empty{color:#777;font-size:12px;padding:20px 0;text-align:center}
 }
+  /* 固定顶部区域 */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 50; /* 确保不被下方的卡片盖住 */
+  background: var(--bg); /* 必须有背景色，否则滚动时字会重叠 */
+  box-shadow: 0 4px 12px rgba(0,0,0,0.05); /* 加个阴影更有立体感 */
+}
 </style>
 </head>
 <body>

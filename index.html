@@ -280,7 +280,7 @@ footer{padding:20px 16px 30px;text-align:center}
   .p-foot{margin-top:16px;border-top:1px solid #bbb;padding-top:6px;font-size:10px;color:#666;display:flex;justify-content:space-between;}
   .p-empty{color:#777;font-size:12px;padding:20px 0;text-align:center}
 }
-  /* 电脑和平板：整个顶部全部固定 */
+/* 默认（电脑/平板）：所有内容全固定 */
 header {
   position: sticky;
   top: 0;
@@ -289,28 +289,18 @@ header {
   box-shadow: 0 4px 12px rgba(0,0,0,0.05);
 }
 
-/* 手机屏幕：只固定标题和搜索框，让下面的标签跟着滚动 */
-@media (max-width: 768px) {
+/* 手机端（含华为Mini）：只固定标题和搜索 */
+@media (max-width: 850px) {
   header {
-    position: static; /* 取消整个 header 的固定 */
+    position: static;
     box-shadow: none;
   }
-  
-  .topbar, .search {
+  #fixedTop {
     position: sticky;
-    z-index: 51;
-    background: var(--bg);
-  }
-  
-  .topbar {
     top: 0;
-    padding-top: calc(14px + env(safe-area-inset-top));
-    margin-top: calc(-14px - env(safe-area-inset-top));
-    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-  }
-  
-  .search {
-    top: 56px; /* 紧贴标题栏下方，可以根据实际高度微调 */
+    z-index: 60;
+    background: var(--bg);
+    padding: calc(10px + env(safe-area-inset-top)) 0 10px;
     box-shadow: 0 4px 12px rgba(0,0,0,0.05);
   }
 }
@@ -332,6 +322,7 @@ header {
 
 <div id="appMain" style="display:none;">
   <header>
+   <div id="fixedTop"> 
     <div class="topbar">
       <h1>家庭物资管理</h1>
       <span class="stat" id="stat"></span>
@@ -352,10 +343,13 @@ header {
       <button class="iconbtn" id="btnSettings" type="button">⚙️ 设置</button>
     </div>
     <input id="search" class="search" type="search" placeholder="搜索名称 / 品牌 / 规格 / 备注 / 批次备注" autocomplete="off">
-    <div class="chips" id="chipsStatus"></div>
+    </div>
+    <div id="scrollChips">
+     <div class="chips" id="chipsStatus"></div>
     <div class="chips" id="chipsCat"></div>
     <div class="chips" id="chipsRoom"></div>
     <div class="chips" id="chipsLoc"></div>
+   </div>
   </header>
 
   <main id="list"></main>

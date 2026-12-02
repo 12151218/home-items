@@ -294,7 +294,8 @@ footer{padding:20px 16px 30px;text-align:center}
 /* 2. 手机平时：不固定（啥也不写，默认就是跟随滚动） */
 
 /* 3. 任何时候（无论手机还是电脑），只要打开弹窗，强制取消固定 */
-body.modal-open header {
+/* 当弹层显示时，直接让头部取消固定 */
+body:has(.mask.show) header {
   position: static !important;
   box-shadow: none !important;
 }

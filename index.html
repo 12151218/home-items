@@ -307,7 +307,11 @@ footer{padding:20px 16px 30px;text-align:center}
         <option value="qty">按库存</option>
         <option value="pinned">按置顶</option>
       </select>
-      <button class="viewbtn" id="viewBtn" type="button">按房间</button>
+      <select class="sortsel" id="viewSel" style="margin-right:4px;">
+      <option value="list">普通列表</option>
+      <option value="room">按房间</option>
+      <option value="cat">按分类</option>
+     </select>
       <button class="viewbtn" id="compactBtn" type="button">紧凑</button>
       <button class="viewbtn" id="btnSelectMode" type="button">☑ 选择</button>
       <button class="iconbtn" id="btnScan" type="button">📷 扫码</button>
@@ -574,7 +578,9 @@ footer{padding:20px 16px 30px;text-align:center}
 
   function render() {
     renderChips(); renderList(); renderStat();
-    viewBtn.textContent = meta.view === 'list' ? '按房间' : '按列表';
+    //viewBtn.textContent = meta.view === 'list' ? '按房间' : '按列表';
+    const vs = $('viewSel');
+    if (vs) vs.value = meta.view; // 同步下拉框状态
     compactBtn.textContent = meta.compact ? '卡片' : '紧凑';
     sortSel.value = meta.sort;
     btnSelectMode.classList.toggle('on', state.selecting);
@@ -622,25 +628,64 @@ footer{padding:20px 16px 30px;text-align:center}
     const arr = filteredItems();
     const renderOne = meta.compact ? crowHTML : cardHTML;
     if (!arr.length) { listEl.innerHTML = '<div class="empty">没有匹配的物品</div>'; return; }
+
+    // 排序逻辑（包含置顶）
     arr.sort((a,b) => {
-      if (meta.sort === 'pinned') {
+      if (meta.sort === 'pinned' || meta.sort === 'urgency') {
         if (a.pinned && !b.pinned) return -1;
         if (!a.pinned && b.pinned) return 1;
-        return a.name.localeCompare(b.name);
       }
       if (meta.sort === 'name') return a.name.localeCompare(b.name);
       if (meta.sort === 'qty') return totalQty(a) - totalQty(b);
       if (meta.sort === 'value') return (totalQty(b)*b.price) - (totalQty(a)*a.price);
       
-      // 默认临期优先：置顶永远在最前面
-      if (a.pinned && !b.pinned) return -1;
-      if (!a.pinned && b.pinned) return 1;
-
       const ua = itemUrgency(a), ub = itemUrgency(b);
       const sa = ua.expired?0:(ua.soon?1:2), sb = ub.expired?0:(ub.soon?1:2);
       return sa - sb || a.name.localeCompare(b.name);
     });
-    listEl.innerHTML = arr.map(renderOne).join('');
+
+    // 如果是普通列表，直接渲染
+    if (meta.view === 'list') {
+      listEl.innerHTML = arr.map(renderOne).join('');
+      return;
+    }
+
+    // 如果是按房间或按分类，进行分组渲染
+    const groups = {}, order = [];
+    arr.forEach(it => {
+      let key = '未分类';
+      if (meta.view === 'room') {
+        // 按房间分组：取该物品批次里的第一个房间名
+        const roomSet = new Set();
+        it.batches.forEach(b => { if (b.qty > 0 && b.loc.room) roomSet.add(b.loc.room); });
+        key = Array.from(roomSet).length ? Array.from(roomSet).join(' 等') : '未指定房间';
+      } else if (meta.view === 'cat') {
+        key = it.category || '其他';
+      }
+
+      if (!groups[key]) { groups[key] = []; order.push(key); }
+      groups[key].push(it);
+    });
+
+    // 对分组名进行排序
+    order.sort((a, b) => {
+      if (a === '未指定房间' || a === '未分类') return 1;
+      if (b === '未指定房间' || b === '未分类') return -1;
+      return a.localeCompare(b, 'zh-Hans-CN');
+    });
+
+    // 渲染分组视图
+    listEl.innerHTML = order.map(k => {
+      const g = groups[k];
+      const warn = g.filter(x => { const u = itemUrgency(x); return u.expired || u.soon; }).length;
+      return `<section class="group">
+        <div class="grouphead">
+          <span class="gname">${meta.view === 'room' ? '🏠' : '📁'} ${esc(k)}</span>
+          <span class="gcount">${g.length} 件${warn ? `，其中 <b>${warn} 件临期/过期</b>` : ''}</span>
+        </div>
+        ${g.map(renderOne).join('')}
+      </section>`;
+    }).join('');
   }
 
   function filteredItems() {
@@ -723,7 +768,14 @@ footer{padding:20px 16px 30px;text-align:center}
   chipsRoom.addEventListener('click', e => { const c = e.target.closest('[data-room]'); if (c) { state.room = c.dataset.room; state.loc = '全部'; render(); } });
   chipsLoc.addEventListener('click', e => { const c = e.target.closest('[data-loc]'); if (c) { state.loc = c.dataset.loc; render(); } });
   $('search').addEventListener('input', e => { state.keyword = e.target.value; renderList(); });
-  viewBtn.addEventListener('click', () => { meta.view = meta.view === 'list' ? 'room' : 'list'; render(); });
+    // 绑定视图切换下拉框
+  const viewSel = $('viewSel');
+  if (viewSel) {
+    viewSel.addEventListener('change', (e) => {
+      meta.view = e.target.value;
+      render();
+    });
+  }
   compactBtn.addEventListener('click', () => { meta.compact = !meta.compact; render(); });
   sortSel.addEventListener('change', () => { meta.sort = sortSel.value; render(); });
   btnSelectMode.addEventListener('click', () => { state.selecting = !state.selecting; state.selectedIds = []; render(); });

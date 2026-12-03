@@ -1479,12 +1479,15 @@ body:has(.mask.show) header {
       
       const isMerge = confirm('点击“确定”将【合并】同名物品的库存，点击“取消”将全部作为【新物品】录入。');
       let count = 0;
+      
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r[map['名称']] || !r[map['名称']].trim()) continue;
+        
         const name = r[map['名称']].trim();
         const spec = (r[map['规格']] || '').replace(/^"|"$/g, '').trim();
         const barcodeVal = (r[map['条形码']] || '').replace(/^"|"$/g, '').trim();
+        
         let rawDate = (r[map['生产日期']] || '').replace(/^"|"$/g, '').trim();
         if (rawDate) { const p = rawDate.split(/[-/]/); if (p.length === 3) rawDate = `${p[0]}-${p[1].padStart(2,'0')}-${p[2].padStart(2,'0')}`; }
         
@@ -1494,25 +1497,41 @@ body:has(.mask.show) header {
         const batchLoc = normalizeLoc({ room: (r[map['房间']] || '').replace(/^"|"$/g, '').trim(), area: (r[map['区域']] || '').replace(/^"|"$/g, '').trim(), shelf: (r[map['层格']] || '').replace(/^"|"$/g, '').trim() });
 
         let existingItem = null;
-        if (isMerge) { existingItem = items.find(x => x.name === name && (x.spec || '') === spec); }
+        if (isMerge) { 
+          // 只要名称和规格一样，就认为是同一个物品
+          existingItem = items.find(x => x.name === name && (x.spec || '') === spec); 
+        }
 
         if (existingItem) {
            if (!existingItem.barcode && barcodeVal) existingItem.barcode = barcodeVal;
            if (batchQty > 0) {
+             // 判断批次：只要生产日期和位置一样，就累加数量
              const sameBatch = existingItem.batches.find(b => b.prodDate === rawDate && locKey(b.loc) === locKey(batchLoc));
-             if (sameBatch) { sameBatch.qty += batchQty; }
-             else { existingItem.batches.push({ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc }); }
+             if (sameBatch) { 
+               sameBatch.qty += batchQty; 
+             } else { 
+               existingItem.batches.push({ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc }); 
+             }
            }
            await saveItemToCloud(existingItem);
         } else {
            const newBatches = batchQty > 0 ? [{ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc }] : [];
            const data = { name: name, brand: (r[map['品牌']] || '').replace(/^"|"$/g, '').trim(), category: (r[map['分类']] || '其他').replace(/^"|"$/g, '').trim(), spec: spec, unit: (r[map['单位']] || '个').replace(/^"|"$/g, '').trim(), min: clampInt(r[map['低库存']], 0), price: Number(r[map['单价']]) || 0, barcode: barcodeVal, photo: '', batches: newBatches };
+           
            const res = await db.from('items').insert(toCloudItem(data)).select().single();
-           if (res.data && batchQty > 0) { await db.from('logs').insert({ item_id: res.data.id, item_name: name, type: 'in', amount: batchQty, before_qty: 0, after_qty: batchQty, note: '批量导入初始化', loc_path: locPath(batchLoc) }); }
+           
+           if (res.data) {
+             // 【关键修复】把刚插入云端的新物品，加到本地数组里，这样下一行读到同一物品时就能匹配上了！
+             items.push(fromCloudItem(res.data));
+             
+             if (batchQty > 0) { 
+               await db.from('logs').insert({ item_id: res.data.id, item_name: name, type: 'in', amount: batchQty, before_qty: 0, after_qty: batchQty, note: '批量导入初始化', loc_path: locPath(batchLoc) }); 
+             }
+           }
         }
         count++;
       }
-      alert(`成功导入/合并 ${count} 条物品数据！`);
+      alert(`成功导入/合并 ${count} 行数据！`);
       loadFromCloud();
     }
   });

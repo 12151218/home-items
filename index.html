@@ -1316,20 +1316,41 @@ body:has(.mask.show) header {
 
   function exportExcel() {
     const arr = filteredItems(); if (!arr.length) return alert('没有物品可导出');
-    let html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>body{font-family:sans-serif;font-size:12px;} th{background:#f0f0f0;font-weight:bold;} td{border:1px solid #ccc;padding:4px;} .red{color:red;font-weight:bold;} .orange{color:#d97706;font-weight:bold;}</style></head><body><h2>家庭消耗品清单</h2><table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;"><tr><th>图片</th><th>名称</th><th>品牌</th><th>分类</th><th>规格</th><th>总库存</th><th>位置</th><th>批次明细 (数量 / 生产日期 / 到期时间)</th></tr>';
+    let html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>body{font-family:sans-serif;font-size:12px;} th{background:#f0f0f0;font-weight:bold;} td{border:1px solid #ccc;padding:4px;} .red{color:red;font-weight:bold;} .orange{color:#d97706;font-weight:bold;}</style></head><body><h2>家庭消耗品清单</h2><table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;"><tr><th>图片</th><th>名称</th><th>品牌</th><th>分类</th><th>规格</th><th>总库存</th><th>存放位置</th><th>批次明细 (数量 / 生产日期 / 到期时间)</th></tr>';
+    
     arr.forEach(it => {
       const locs = new Set();
-      const bText = it.batches.map(b => { if (b.loc.room) locs.add(b.loc.room); const e = batchExpiry(b); let dateStr = ''; if (e) { const cls = e.days < 0 ? 'red' : (e.days <= itemWarnDays(it) ? 'orange' : ''); const tip = e.days < 0 ? `(已过期${-e.days}天)` : (e.days === 0 ? '(今天到期)' : `(剩${e.days}天)`); dateStr = `<span class="${cls}">${fmtDate(e.date)} ${tip}</span>`; } else { dateStr = '未填写保质期'; } return `${b.qty} / ${b.prodDate||'无'} / ${dateStr}`; }).join('<br>');
+      const bText = it.batches.map(b => { 
+        // 核心修复：这里改成 locPath(b.loc)，提取完整的“房间/区域/层格”
+        if (b.loc.room || b.loc.area || b.loc.shelf) locs.add(locPath(b.loc)); 
+        
+        const e = batchExpiry(b); 
+        let dateStr = ''; 
+        if (e) { 
+          const cls = e.days < 0 ? 'red' : (e.days <= itemWarnDays(it) ? 'orange' : ''); 
+          const tip = e.days < 0 ? `(已过期${-e.days}天)` : (e.days === 0 ? '(今天到期)' : `(剩${e.days}天)`); 
+          dateStr = `<span class="${cls}">${fmtDate(e.date)} ${tip}</span>`; 
+        } else { 
+          dateStr = '未填写保质期'; 
+        } 
+        return `${b.qty} / ${b.prodDate||'无'} / ${dateStr}`; 
+      }).join('<br>');
+      
       const imgHtml = it.photo ? `<img src="${it.photo}" width="40" height="40">` : '无';
-      html += `<tr><td style="text-align:center;">${imgHtml}</td><td>${esc(it.name)}</td><td>${esc(it.brand)}</td><td>${esc(it.category)}</td><td>${esc(it.spec)}</td><td style="color:blue;font-weight:bold;text-align:center;">${totalQty(it)} ${esc(it.unit)}</td><td>${Array.from(locs).join(', ')}</td><td>${bText}</td></tr>`;
+      // 把集合里的完整路径用逗号连起来
+      const locStr = Array.from(locs).length ? Array.from(locs).join(', ') : '未指定位置';
+
+      html += `<tr><td style="text-align:center;">${imgHtml}</td><td>${esc(it.name)}</td><td>${esc(it.brand)}</td><td>${esc(it.category)}</td><td>${esc(it.spec)}</td><td style="color:blue;font-weight:bold;text-align:center;">${totalQty(it)} ${esc(it.unit)}</td><td>${locStr}</td><td>${bText}</td></tr>`;
     });
     html += '</table>';
+    
     if (meta.printWithLogs) {
       html += '<h2 style="margin-top:30px;">出入库流水记录</h2><table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;"><tr><th>时间</th><th>物品名称</th><th>类型</th><th>数量</th><th>余量变化</th><th>位置</th><th>备注</th></tr>';
       logs.forEach(l => { const isIn = l.type === 'in'; html += `<tr><td>${fmtDateTime(new Date(l.time))}</td><td>${esc(l.name)}</td><td style="color:${isIn ? 'green' : 'orange'};font-weight:bold;">${isIn ? '入库' : '出库'}</td><td>${isIn ? '+' : '-'}${l.amount} ${esc(l.unit)}</td><td>${l.before} → ${l.after}</td><td>${esc(l.locPath||'')}</td><td>${esc(l.note||'')}</td></tr>`; });
       html += '</table>';
     }
     html += '</body></html>';
+    
     const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `消耗品清单-${fmtDate(new Date())}.xls`; a.click();
   }

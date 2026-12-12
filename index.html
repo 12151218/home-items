@@ -146,7 +146,7 @@ main{padding:10px 16px 0}
 
 .mask{position:fixed;inset:0;background:rgba(15,17,21,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .2s;backdrop-filter:blur(2px);}
 .mask.show{opacity:1;pointer-events:auto}
-.sheet{background:var(--card);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:90vh;overflow-y:auto;transform:translateY(16px);transition:transform .2s;-webkit-overflow-scrolling:touch;box-shadow:var(--shadow-lg);}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:20px 18px calc(80px + env(safe-area-inset-bottom));max-height:90vh;overflow-y:auto;transform:translateY(16px);transition:transform .2s;-webkit-overflow-scrolling:touch;box-shadow:var(--shadow-lg);}
 .mask.show .sheet{transform:none}
 .sheet h2{font-size:17px;margin:0 0 14px;font-weight:700}
 .sect{font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin:16px 0 9px;padding-top:12px;border-top:1px solid var(--line);}
@@ -251,13 +251,20 @@ footer{padding:20px 16px 30px;text-align:center}
 .auth-box input:focus{border-color:var(--accent);} .auth-box .btn{width:100%;margin-top:8px;}
 .auth-error{color:var(--danger);font-size:12px;margin-bottom:10px;min-height:16px;}
 
-/* 针对手机屏幕优化紧凑列表 */
+@media (min-width: 769px) {
+  header { position: sticky; top: 0; z-index: 50; background: var(--bg); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+}
+body.modal-open header { position: static !important; box-shadow: none !important; }
+
 @media (max-width: 600px) {
   .crow { flex-wrap: wrap; padding: 12px; gap: 8px; }
   .cinfo { flex: 1; }
   .cstock { display: flex; align-items: baseline; gap: 4px; margin-left: auto; }
   .cacts { width: 100%; justify-content: flex-end; margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 8px; }
   .crow1 { margin-bottom: 4px; }
+}
+@media (max-width: 768px) {
+  .set-row .sr-sub { display: none !important; }
 }
 
 #printArea{display:none}
@@ -279,25 +286,6 @@ footer{padding:20px 16px 30px;text-align:center}
   .p-noimg{font-size:9px;color:#999}
   .p-foot{margin-top:16px;border-top:1px solid #bbb;padding-top:6px;font-size:10px;color:#666;display:flex;justify-content:space-between;}
   .p-empty{color:#777;font-size:12px;padding:20px 0;text-align:center}
-}
-/* 1. 平时状态：电脑和平板固定顶部 */
-@media (min-width: 600px) {
-  header {
-    position: sticky;
-    top: 0;
-    z-index: 50;
-    background: var(--bg);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-  }
-}
-
-/* 2. 手机平时：不固定（啥也不写，默认就是跟随滚动） */
-
-/* 3. 任何时候（无论手机还是电脑），只要打开弹窗，强制取消固定 */
-/* 当弹层显示时，直接让头部取消固定 */
-body:has(.mask.show) header {
-  position: static !important;
-  box-shadow: none !important;
 }
 </style>
 </head>
@@ -327,17 +315,17 @@ body:has(.mask.show) header {
         <option value="pinned">按置顶</option>
       </select>
       <select class="sortsel" id="viewSel" style="margin-right:4px;">
-      <option value="list">普通列表</option>
-      <option value="room">按房间</option>
-      <option value="cat">按分类</option>
-     </select>
+        <option value="list">普通列表</option>
+        <option value="room">按房间</option>
+        <option value="cat">按分类</option>
+      </select>
       <button class="viewbtn" id="compactBtn" type="button">紧凑</button>
       <button class="viewbtn" id="btnSelectMode" type="button">☑ 选择</button>
       <button class="iconbtn" id="btnScan" type="button">📷 扫码</button>
       <button class="iconbtn" id="btnSettings" type="button">⚙️ 设置</button>
     </div>
     <input id="search" class="search" type="search" placeholder="搜索名称 / 品牌 / 规格 / 备注 / 批次备注" autocomplete="off">
-     <div class="chips" id="chipsStatus"></div>
+    <div class="chips" id="chipsStatus"></div>
     <div class="chips" id="chipsCat"></div>
     <div class="chips" id="chipsRoom"></div>
     <div class="chips" id="chipsLoc"></div>
@@ -374,12 +362,11 @@ body:has(.mask.show) header {
 <input type="file" id="xlsInput" accept=".csv,text/csv" hidden>
 
 <div id="printArea"></div>
-</body>
-</html>
 <script>
 (function(){
   'use strict';
 
+  /* ============ 1. 配置与常量 ============ */
   const SUPABASE_URL = 'https://tdhdajrnzxfsetmjktui.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_baDpy-nqFCsO2NUJQFJ8EQ_rTMpEz0J';
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -388,26 +375,29 @@ body:has(.mask.show) header {
   const DEFAULT_WARN_DAYS = 30;
   const ICONS = {'食品粮油':'粮','调味饮料':'饮','零食':'零','纸品':'纸','清洁洗护':'洁','衣物家居':'衣','母婴用品':'婴','保健药品':'药','其他':'物'};
 
+  /* ============ 2. 全局状态 ============ */
   let items = [];
   let logs = [];
   let cats = DEFAULT_CATS.slice();
   let rooms = [], areas = [], shelves = []; 
   let currentUser = null;
+  let html5QrCode = null;
 
   let meta = {
     view: 'list', compact: false, sort: 'urgency', printWithLogs: false, warnDays: DEFAULT_WARN_DAYS, hideEmpty: true, alertExpired: true
   };
 
-  let state = { keyword: '', cat: '全部', status: 'all', room: '全部', loc: '全部', selecting: false, selectedIds: [], expandedIds: [] };
+  let state = { keyword: '', cat: '全部', status: 'all', room: '全部', loc: '全部', selecting: false, selectedIds: [] };
   let undoCache = null;
 
   const $ = (id) => document.getElementById(id);
   const listEl = $('list'), statEl = $('stat'), maskEl = $('mask'), sheetEl = $('sheet');
   const chipsStatus = $('chipsStatus'), chipsCat = $('chipsCat'), chipsRoom = $('chipsRoom'), chipsLoc = $('chipsLoc');
-  const viewBtn = $('viewBtn'), compactBtn = $('compactBtn'), sortSel = $('sortSel'), btnSelectMode = $('btnSelectMode');
+  const viewSel = $('viewSel'), compactBtn = $('compactBtn'), sortSel = $('sortSel'), btnSelectMode = $('btnSelectMode');
   const bottombar = $('bottombar'), undobar = $('undobar'), undoText = $('undoText'), btnUndo = $('btnUndo');
   const printArea = $('printArea');
 
+  /* ============ 3. 基础工具 ============ */
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
   const clampInt = (v, def) => { let n = Number(v); if (!isFinite(n)) return def; n = Math.floor(n); return n < 0 ? 0 : n; };
@@ -432,9 +422,15 @@ body:has(.mask.show) header {
   const locFromKey = (key) => { if (!key) return { room:'', area:'', shelf:'' }; const p = key.split('|'); return { room: p[0] || '', area: p[1] || '', shelf: p[2] || '' }; };
   const normalizeLoc = (loc) => { loc = loc || {}; return { room: String(loc.room || '').trim(), area: String(loc.area || '').trim(), shelf: String(loc.shelf || '').trim() }; };
 
+  /* ============ 4. 数据模型转换 ============ */
   function normalizeBatch(b) {
     b = b || {}; const su = b.shelfUnit; if (!['天','月','年'].includes(su)) su = '月';
-    return { id: b.id || uid(), qty: clampInt(b.qty, 0), prodDate: String(b.prodDate || ''), shelfValue: clampInt(b.shelfValue, 0), shelfUnit: su, openDate: String(b.openDate || ''), openShelfDays: clampInt(b.openShelfDays, 0), note: String(b.note || ''), loc: normalizeLoc(b.loc) };
+    return { 
+      id: b.id || uid(), qty: clampInt(b.qty, 0), prodDate: String(b.prodDate || ''), 
+      shelfValue: clampInt(b.shelfValue, 0), shelfUnit: su, openDate: String(b.openDate || ''), 
+      openShelfDays: clampInt(b.openShelfDays, 0), note: String(b.note || ''), loc: normalizeLoc(b.loc),
+      noExpiry: !!b.noExpiry 
+    };
   }
 
   function fromCloudItem(dbItem) {
@@ -456,6 +452,7 @@ body:has(.mask.show) header {
     };
   }
 
+  /* ============ 5. 云端读写逻辑 ============ */
   async function saveConfigToCloud() {
     const configItem = {
       user_id: currentUser.id, name: '___SYS_CONFIG___', category: 'system', batches: [],
@@ -519,6 +516,7 @@ body:has(.mask.show) header {
     });
   }
 
+  /* ============ 6. 登录鉴权 ============ */
   async function checkSession() {
     const { data: { session } } = await db.auth.getSession();
     if (session) {
@@ -551,12 +549,14 @@ body:has(.mask.show) header {
     else { alert('注册成功，请直接登录'); checkSession(); }
   });
 
+  /* ============ 7. 业务计算 ============ */
   function totalQty(it) { return it.batches.reduce((s, b) => s + clampInt(b.qty, 0), 0); }
   function itemWarnDays(it) { return it.warnDays > 0 ? it.warnDays : meta.warnDays; }
   function isLow(it) { return totalQty(it) <= Number(it.min || 0); }
   function isEmpty(it) { return totalQty(it) === 0; }
 
   function batchExpiry(b) {
+    if (b.noExpiry) return null;
     let best = null;
     const prod = parseDate(b.prodDate);
     if (prod && b.shelfValue > 0) best = { date: addShelf(prod, b.shelfValue, b.shelfUnit), type: 'shelf' };
@@ -573,6 +573,7 @@ body:has(.mask.show) header {
   function itemUrgency(it) {
     let hasExpired = false, soonest = null;
     it.batches.forEach(b => {
+      if (b.noExpiry) return;
       const e = batchExpiry(b);
       if (!e) return;
       if (e.days < 0) hasExpired = true;
@@ -586,7 +587,6 @@ body:has(.mask.show) header {
     if (!meta.alertExpired) return;
     const todayStr = fmtDate(today());
     if (localStorage.getItem('hc_alerted_' + todayStr)) return;
-    
     const expiredItems = items.filter(it => itemUrgency(it).expired);
     if (expiredItems.length > 0) {
       const names = expiredItems.slice(0, 3).map(it => it.name).join('、');
@@ -595,11 +595,11 @@ body:has(.mask.show) header {
     }
   }
 
+  /* ============ 8. 界面渲染 ============ */
   function render() {
     renderChips(); renderList(); renderStat();
-    //viewBtn.textContent = meta.view === 'list' ? '按房间' : '按列表';
     const vs = $('viewSel');
-    if (vs) vs.value = meta.view; // 同步下拉框状态
+    if (vs) vs.value = meta.view;
     compactBtn.textContent = meta.compact ? '卡片' : '紧凑';
     sortSel.value = meta.sort;
     btnSelectMode.classList.toggle('on', state.selecting);
@@ -623,8 +623,13 @@ body:has(.mask.show) header {
   }
 
   function renderChips() {
-    const statuses = [ { k:'all', t:'全部' }, { k:'expiring', t:'临期', cls:'warnchip' }, { k:'expired', t:'含过期', cls:'dangerchip' }, { k:'empty', t:'已用完', cls:'empty' },
-      { k:'noexpiry', t:'⚠️ 缺保质期' } ];
+    const statuses = [ 
+      { k:'all', t:'全部' }, 
+      { k:'expiring', t:'临期', cls:'warnchip' }, 
+      { k:'expired', t:'含过期', cls:'dangerchip' }, 
+      { k:'empty', t:'已用完', cls:'empty' },
+      { k:'noexpiry', t:'⚠️ 缺保质期' }
+    ];
     chipsStatus.innerHTML = statuses.map(s => `<button class="chip ${state.status===s.k?'on '+s.cls:''}" data-status="${s.k}">${s.t}</button>`).join('');
     const catList = ['全部'].concat(cats);
     chipsCat.innerHTML = catList.map(c => `<button class="chip ${state.cat===c?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
@@ -648,8 +653,7 @@ body:has(.mask.show) header {
     const arr = filteredItems();
     const renderOne = meta.compact ? crowHTML : cardHTML;
     if (!arr.length) { listEl.innerHTML = '<div class="empty">没有匹配的物品</div>'; return; }
-
-    // 排序逻辑（包含置顶）
+    
     arr.sort((a,b) => {
       if (meta.sort === 'pinned' || meta.sort === 'urgency') {
         if (a.pinned && !b.pinned) return -1;
@@ -657,44 +661,37 @@ body:has(.mask.show) header {
       }
       if (meta.sort === 'name') return a.name.localeCompare(b.name);
       if (meta.sort === 'qty') return totalQty(a) - totalQty(b);
-      if (meta.sort === 'value') return (totalQty(b)*b.price) - (totalQty(a)*a.price);
       
       const ua = itemUrgency(a), ub = itemUrgency(b);
       const sa = ua.expired?0:(ua.soon?1:2), sb = ub.expired?0:(ub.soon?1:2);
       return sa - sb || a.name.localeCompare(b.name);
     });
-
-    // 如果是普通列表，直接渲染
+    
     if (meta.view === 'list') {
       listEl.innerHTML = arr.map(renderOne).join('');
       return;
     }
 
-    // 如果是按房间或按分类，进行分组渲染
     const groups = {}, order = [];
     arr.forEach(it => {
       let key = '未分类';
       if (meta.view === 'room') {
-        // 按房间分组：取该物品批次里的第一个房间名
         const roomSet = new Set();
         it.batches.forEach(b => { if (b.qty > 0 && b.loc.room) roomSet.add(b.loc.room); });
         key = Array.from(roomSet).length ? Array.from(roomSet).join(' 等') : '未指定房间';
       } else if (meta.view === 'cat') {
         key = it.category || '其他';
       }
-
       if (!groups[key]) { groups[key] = []; order.push(key); }
       groups[key].push(it);
     });
 
-    // 对分组名进行排序
     order.sort((a, b) => {
       if (a === '未指定房间' || a === '未分类') return 1;
       if (b === '未指定房间' || b === '未分类') return -1;
       return a.localeCompare(b, 'zh-Hans-CN');
     });
 
-    // 渲染分组视图
     listEl.innerHTML = order.map(k => {
       const g = groups[k];
       const warn = g.filter(x => { const u = itemUrgency(x); return u.expired || u.soon; }).length;
@@ -716,7 +713,8 @@ body:has(.mask.show) header {
       if (state.status === 'expired' && !u.expired) return false;
       if (state.status === 'expiring' && !u.soon) return false;
       if (state.status === 'empty' && !isEmpty(it)) return false;
-      if (state.status === 'noexpiry' && !it.batches.some(b => !b.prodDate || b.shelfValue === 0)) return false;
+      if (state.status === 'noexpiry' && !it.batches.some(b => !b.noExpiry && (!b.prodDate || b.shelfValue === 0))) return false;
+      
       if (state.room !== '全部' && !it.batches.some(b => b.qty>0 && b.loc.room === state.room)) return false;
       if (state.loc !== '全部' && !it.batches.some(b => b.qty>0 && locKey(b.loc) === state.loc)) return false;
       if (state.keyword) {
@@ -733,15 +731,11 @@ body:has(.mask.show) header {
     const thumb = it.photo ? `<div class="thumb"><img src="${it.photo}"></div>` : `<div class="thumb">${ICONS[it.category]||'物'}</div>`;
     const sel = state.selecting ? `<div class="selectbox ${isSel?'on':''}" data-act="toggle-select" data-id="${it.id}"></div>` : '';
 
-    // 检查是否有缺保质期的批次
-    const hasNoExpiry = it.batches.some(b => !b.prodDate || b.shelfValue === 0);
+    const hasNoExpiry = it.batches.some(b => !b.noExpiry && (!b.prodDate || b.shelfValue === 0));
     const borderStyle = hasNoExpiry ? 'border-left-color: #8b5cf6;' : '';
 
-    // 基础标签
     let tagsHtml = `<span class="tag cat">${esc(it.category)}</span>`;
-    if (hasNoExpiry) {
-      tagsHtml += `<span class="tag" style="background:#8b5cf6;color:#fff;">⚠️ 缺保质期</span>`;
-    }
+    if (hasNoExpiry) tagsHtml += `<span class="tag" style="background:#8b5cf6;color:#fff;">⚠️ 缺保质期</span>`;
     if (u.expired) tagsHtml += `<span class="tag bad">含过期</span>`;
     else if (u.soon) tagsHtml += `<span class="tag soon">临期</span>`;
 
@@ -749,9 +743,10 @@ body:has(.mask.show) header {
     if (it.batches.length) {
       batchHtml = '<div class="batchlist">' + it.batches.map(b => {
         const e = batchExpiry(b);
-        const missingExpiry = (!b.prodDate || b.shelfValue === 0);
+        const missingExpiry = (!b.noExpiry && (!b.prodDate || b.shelfValue === 0));
         let dateTxt, cls = '';
-        if (e) {
+        if (b.noExpiry) { dateTxt = '无保质期'; }
+        else if (e) {
           if (e.days < 0) { dateTxt = `已过期 ${-e.days} 天`; cls = 'bad'; }
           else if (e.days === 0) { dateTxt = '今天到期'; cls = 'bad'; }
           else if (e.days <= itemWarnDays(it)) { dateTxt = `剩 ${e.days} 天`; cls = 'soon'; }
@@ -760,7 +755,7 @@ body:has(.mask.show) header {
         
         const lp = locPath(b.loc);
         const bgStyle = missingExpiry ? 'background: rgba(139, 92, 246, 0.1); padding: 4px 6px; border-radius: 6px;' : '';
-        const dateDisplay = missingExpiry ? `<span style="color:#8b5cf6;font-weight:bold;">缺日期 ⚠️</span>` : `${e ? fmtDate(e.date) : ''} ${dateTxt}`;
+        const dateDisplay = missingExpiry ? `<span style="color:#8b5cf6;font-weight:bold;">缺日期 ⚠️</span>` : (b.noExpiry ? `<span style="color:var(--muted);">无保质期</span>` : `${e ? fmtDate(e.date) : ''} ${dateTxt}`);
 
         return `<div class="batchitem" style="${bgStyle}">
           <span class="bqty">${fmtInt(b.qty)}</span><span class="bunit">${esc(it.unit)}</span>
@@ -784,7 +779,7 @@ body:has(.mask.show) header {
     const thumb = it.photo ? `<div class="cthumb"><img src="${it.photo}"></div>` : `<div class="cthumb">${ICONS[it.category]||'物'}</div>`;
     const sel = state.selecting ? `<div class="selectbox ${isSel?'on':''}" data-act="toggle-select" data-id="${it.id}" style="margin-right:0"></div>` : '';
     
-    const hasNoExpiry = it.batches.some(b => !b.prodDate || b.shelfValue === 0);
+    const hasNoExpiry = it.batches.some(b => !b.noExpiry && (!b.prodDate || b.shelfValue === 0));
     const borderStyle = hasNoExpiry ? 'border-left-color: #8b5cf6;' : '';
 
     return `<div class="crow ${u.expired?'expired':(u.soon?'low':'')}" data-id="${it.id}" style="${borderStyle}">
@@ -795,6 +790,7 @@ body:has(.mask.show) header {
     </div>`;
   }
 
+  /* ============ 9. 事件绑定 ============ */
   listEl.addEventListener('click', e => {
     const btn = e.target.closest('[data-act]'); if (!btn) return;
     const card = btn.closest('[data-id]'); if (!card) return;
@@ -814,41 +810,32 @@ body:has(.mask.show) header {
   chipsRoom.addEventListener('click', e => { const c = e.target.closest('[data-room]'); if (c) { state.room = c.dataset.room; state.loc = '全部'; render(); } });
   chipsLoc.addEventListener('click', e => { const c = e.target.closest('[data-loc]'); if (c) { state.loc = c.dataset.loc; render(); } });
   $('search').addEventListener('input', e => { state.keyword = e.target.value; renderList(); });
-    // 绑定视图切换下拉框
-  const viewSel = $('viewSel');
-  if (viewSel) {
-    viewSel.addEventListener('change', (e) => {
-      meta.view = e.target.value;
-      render();
-    });
-  }
+  
+  if ($('viewSel')) $('viewSel').addEventListener('change', (e) => { meta.view = e.target.value; render(); });
   compactBtn.addEventListener('click', () => { meta.compact = !meta.compact; render(); });
   sortSel.addEventListener('change', () => { meta.sort = sortSel.value; render(); });
   btnSelectMode.addEventListener('click', () => { state.selecting = !state.selecting; state.selectedIds = []; render(); });
   $('fab').addEventListener('click', () => openEditSheet(null));
+
+  /* ============ 10. 弹窗控制 ============ */
   function openSheet(html, bind) { 
     sheetEl.innerHTML = html; 
     maskEl.classList.add('show'); 
-    document.body.classList.add('modal-open'); // 加上禁用滚动的类，解锁顶部
+    document.body.classList.add('modal-open');
     if (bind) bind(); 
   }
   function closeSheet() { 
     maskEl.classList.remove('show'); 
     sheetEl.innerHTML = ''; 
-    document.body.classList.remove('modal-open'); // 移除类名
-    
-    // 魔法代码：稍微停顿一下再强制重绘，修复关闭弹窗后顶部无法恢复固定的 Bug
+    document.body.classList.remove('modal-open');
     setTimeout(() => {
       const header = document.querySelector('header');
-      if (header) {
-        header.style.display = 'none';
-        header.offsetHeight; // 触发浏览器重绘
-        header.style.display = '';
-      }
+      if (header) { header.style.display = 'none'; header.offsetHeight; header.style.display = ''; }
     }, 50);
   }
   maskEl.addEventListener('click', e => { if (e.target === maskEl) closeSheet(); });
 
+  /* ============ 11. 语音输入 ============ */
   function attachMic(inputEl, btnEl) {
     if (!btnEl) return; 
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition; 
@@ -875,31 +862,7 @@ body:has(.mask.show) header {
     });
   }
 
-  /* ============ 扫码功能 ============ */
-  let html5QrCode = null;
-
-  // 顶部扫码入口（直接处理逻辑）
-  $('btnScan').addEventListener('click', () => {
-    const html = `<h2>扫码识别</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div class="actions" style="margin-top:20px"><button class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button></div>`;
-    openSheet(html, () => {
-      if (typeof Html5Qrcode === 'undefined') { alert('扫码库加载失败'); return; }
-      if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
-      html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
-        html5QrCode.stop(); closeSheet(); handleScan(text);
-      });
-    });
-  });
-
-  function handleScan(barcode) {
-    const exist = items.find(x => x.barcode === barcode);
-    if (exist) {
-      if (confirm(`已找到物品：${exist.name}\n是否直接入库？`)) openMoveSheet(exist, 'in');
-    } else {
-      openEditSheet(null);
-      setTimeout(() => { const b = $('e-barcode'); if (b) b.value = barcode; }, 300);
-    }
-  }
-
+  /* ============ 12. 物品编辑与新增 ============ */
   function openEditSheet(it) {
     const isEdit = !!it;
     const cur = it || { name:'', brand:'', category:'其他', spec:'', unit:'', min:1, price:'', warnDays:0, note:'', photo:'', barcode:'', pinned: false };
@@ -913,11 +876,11 @@ body:has(.mask.show) header {
       <div class="grid3"><div class="field"><label>单位</label><input id="e-unit" value="${esc(cur.unit)}"></div><div class="field"><label>低库存提醒</label><input id="e-min" type="number" value="${cur.min}"></div><div class="field"><label>单价</label><input id="e-price" type="number" value="${cur.price}"></div></div>
       
       <div class="set-row" style="padding:8px 0; border-bottom:none; margin-bottom:4px;">
-  <div style="display:flex; align-items:center; gap:10px;">
-    <div class="sr-label" style="margin:0;">置顶显示</div>
-    <div class="switch ${cur.pinned?'on':''}" id="e-pin" style="transform:scale(0.8); transform-origin:left center;"></div>
-  </div>
-</div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div class="sr-label" style="margin:0;">置顶显示</div>
+          <div class="switch ${cur.pinned?'on':''}" id="e-pin" style="transform:scale(0.8); transform-origin:left center;"></div>
+        </div>
+      </div>
 
       <div class="field">
         <label>物品照片</label>
@@ -935,34 +898,23 @@ body:has(.mask.show) header {
     openSheet(html, () => {
       let pinned = cur.pinned;
       $('e-pin').addEventListener('click', function() { pinned = !pinned; this.classList.toggle('on', pinned); });
+      attachMic($('e-name'), $('e-nameMic')); attachMic($('e-spec'), $('e-specMic')); attachMic($('e-barcode'), $('e-barcodeMic')); attachMic($('e-note'), $('e-noteMic'));
 
-      attachMic($('e-name'), $('e-nameMic'));
-      attachMic($('e-spec'), $('e-specMic'));
-      attachMic($('e-barcode'), $('e-barcodeMic'));
-      attachMic($('e-note'), $('e-noteMic'));
-
-      // 修复：弹窗内的扫码，只把数据填入输入框，不跳转
       $('e-barcodeScan').addEventListener('click', () => {
         const scanHtml = `<h2>扫码录入</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div class="actions" style="margin-top:20px"><button type="button" class="btn ghost" id="scanCancelBtn">取消</button></div>`;
         openSheet(scanHtml, () => {
           $('scanCancelBtn').addEventListener('click', () => { if(html5QrCode) html5QrCode.stop(); openEditSheet(cur); }); 
           if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
           html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
-            html5QrCode.stop();
-            openEditSheet(cur); // 重新打开编辑框
-            setTimeout(() => { 
-              const b = $('e-barcode'); 
-              if (b) b.value = text; 
-            }, 300);
+            html5QrCode.stop(); openEditSheet(cur); 
+            setTimeout(() => { const b = $('e-barcode'); if (b) b.value = text; }, 300);
           });
         });
       });
 
       const photoPrev = $('e-photoPrev'), photoInput = $('e-photoInput');
       const setPhoto = (p) => { curPhoto = p; if (p) { photoPrev.innerHTML = `<img src="${p}">`; photoPrev.classList.add('has'); } else { photoPrev.innerHTML = '<span>+</span>'; photoPrev.classList.remove('has'); } };
-      photoPrev.addEventListener('click', () => photoInput.click());
-      $('e-photoPick').addEventListener('click', () => photoInput.click());
-      $('e-photoClear').addEventListener('click', () => setPhoto(''));
+      photoPrev.addEventListener('click', () => photoInput.click()); $('e-photoPick').addEventListener('click', () => photoInput.click()); $('e-photoClear').addEventListener('click', () => setPhoto(''));
       photoInput.addEventListener('change', (e) => {
         const file = e.target.files[0]; if (!file) return;
         const reader = new FileReader();
@@ -989,6 +941,7 @@ body:has(.mask.show) header {
     });
   }
 
+  /* ============ 13. 入库/出库操作 ============ */
   function openMoveSheet(it, type) {
     let manualOut = false; let manualPick = {};
     const sortedBatches = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
@@ -1000,7 +953,13 @@ body:has(.mask.show) header {
       
       ${type === 'in' ? `
         <div class="sect" style="margin-top:0;padding-top:0;border-top:0">这批货的日期信息</div>
-        <div class="grid2"><div class="field"><label>生产日期</label><input id="m-prod" type="date"></div><div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" placeholder="数值"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div></div>
+        <div class="set-row" style="padding:0 0 10px; border-bottom:none; justify-content:flex-start; gap:10px;">
+          <label style="display:flex; align-items:center; gap:6px; font-size:14px; color:var(--text); cursor:pointer;">
+            <input type="checkbox" id="m-noExpiry" style="width:auto; margin:0; transform:scale(1.2);">
+            此物品无保质期（如日用品、说明书）
+          </label>
+        </div>
+        <div class="grid2" id="m-date-area"><div class="field"><label>生产日期</label><input id="m-prod" type="date"></div><div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" placeholder="数值"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div></div>
         <div class="quick" style="margin-top:-4px;margin-bottom:10px">
           <button type="button" data-q="90">3个月</button><button type="button" data-q="180">6个月</button><button type="button" data-q="270">9个月</button><button type="button" data-q="365">1年</button><button type="button" data-q="730">2年</button><button type="button" data-q="1095">3年</button>
         </div>
@@ -1028,6 +987,11 @@ body:has(.mask.show) header {
             else { $('m-shelf').value = (val/365); $('m-shelfUnit').value = '年'; }
           });
         });
+        if ($('m-noExpiry')) {
+          $('m-noExpiry').addEventListener('change', function() {
+            $('m-date-area').style.display = this.checked ? 'none' : 'grid';
+          });
+        }
       }
       else { const manualEl = $('m-manual'); manualEl.addEventListener('click', () => { manualOut = !manualOut; manualEl.classList.toggle('on', manualOut); manualPick = {}; updatePreview(); }); }
 
@@ -1049,7 +1013,7 @@ body:has(.mask.show) header {
         if (manualOut) {
           const rows = sortedBatches.map(b => {
             const e = batchExpiry(b); const picked = clampInt(manualPick[b.id], 0); const lp = locPath(b.loc);
-            return `<div class="bp-item"><label><input type="checkbox" data-pick="${b.id}" ${picked > 0 ? 'checked' : ''}> ${fmtInt(b.qty)} ${esc(it.unit)} <span class="bp-tag">${e ? fmtDate(e.date) : '无日期'}</span> ${lp ? `<span class="bp-tag">${esc(lp)}</span>` : ''}</label><input type="number" min="0" max="${b.qty}" value="${picked || ''}" data-pickqty="${b.id}" style="width:70px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);"></div>`;
+            return `<div class="bp-item"><label><input type="checkbox" data-pick="${b.id}" ${picked > 0 ? 'checked' : ''}> ${fmtInt(b.qty)} ${esc(it.unit)} <span class="bp-tag">${b.noExpiry?'无期':(e ? fmtDate(e.date) : '无日期')}</span> ${lp ? `<span class="bp-tag">${esc(lp)}</span>` : ''}</label><input type="number" min="0" max="${b.qty}" value="${picked || ''}" data-pickqty="${b.id}" style="width:70px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);"></div>`;
           }).join('');
           $('m-pick').innerHTML = `<div class="batchpick">手动选择要扣减的批次：${rows}</div>`;
           sheetEl.querySelectorAll('[data-pick]').forEach(cb => cb.addEventListener('change', () => {
@@ -1071,7 +1035,7 @@ body:has(.mask.show) header {
             const take = Math.min(remain, b.qty); remain -= take;
             if (take > 0) {
               const e = batchExpiry(b); const lp = locPath(b.loc);
-              lines += `<div class="bp-item">扣减 ${take} ${esc(it.unit)} <span class="bp-tag">${e ? fmtDate(e.date) : '无日期'}</span> ${lp ? `<span class="bp-tag">${esc(lp)}</span>` : ''}</div>`;
+              lines += `<div class="bp-item">扣减 ${take} ${esc(it.unit)} <span class="bp-tag">${b.noExpiry?'无期':(e ? fmtDate(e.date) : '无日期')}</span> ${lp ? `<span class="bp-tag">${esc(lp)}</span>` : ''}</div>`;
             }
           });
           $('m-pick').innerHTML = lines ? `<div class="batchpick">出库扣减顺序（先进先出）：${lines}</div>` : '';
@@ -1092,7 +1056,18 @@ body:has(.mask.show) header {
           if (loc.room && !rooms.includes(loc.room)) rooms.push(loc.room);
           if (loc.area && !areas.includes(loc.area)) areas.push(loc.area);
           if (loc.shelf && !shelves.includes(loc.shelf)) shelves.push(loc.shelf);
-          it.batches.push(normalizeBatch({ qty: a, prodDate: $('m-prod').value, shelfValue: clampInt($('m-shelf').value, 0), shelfUnit: $('m-shelfUnit').value, openDate: $('m-open').value, openShelfDays: clampInt($('m-openShelf').value, 0), note: $('m-bnote').value.trim(), loc }));
+          const isNoExpiry = $('m-noExpiry') && $('m-noExpiry').checked;
+          it.batches.push(normalizeBatch({ 
+            qty: a, 
+            prodDate: isNoExpiry ? '' : $('m-prod').value, 
+            shelfValue: isNoExpiry ? 0 : clampInt($('m-shelf').value, 0), 
+            shelfUnit: $('m-shelfUnit').value, 
+            openDate: $('m-open').value, 
+            openShelfDays: clampInt($('m-openShelf').value, 0), 
+            note: $('m-bnote').value.trim(), 
+            loc: loc,
+            noExpiry: isNoExpiry
+          }));
           logLocPath = locPath(loc);
         } else {
           const outTotal = manualOut ? manualTotal() : a;
@@ -1112,6 +1087,7 @@ body:has(.mask.show) header {
     });
   }
 
+  /* ============ 14. 物品详情与批次编辑 ============ */
   function openDetailSheet(it) {
     const html = `<h2>物品详情</h2>
       <div class="movehead">${it.photo ? `<div class="mvthumb"><img src="${it.photo}"></div>` : `<div class="mvthumb">${ICONS[it.category]||'物'}</div>`}<div class="mvmeta"><div class="mvname">${esc(it.name)}</div><div class="mvsub">${esc(it.category)} ${it.spec?'· '+esc(it.spec):''}</div></div></div>
@@ -1119,7 +1095,9 @@ body:has(.mask.show) header {
       <div class="sect" style="margin-top:0;padding-top:0;border-top:0">批次明细</div>
       ${it.batches.length ? it.batches.map((b, i) => {
         const e = batchExpiry(b); let dateLine;
-        if (e) { const cls = e.days < 0 ? 'bad' : (e.days <= itemWarnDays(it) ? 'soon' : ''); const txt = e.days < 0 ? `已过期 ${-e.days} 天` : (e.days === 0 ? '今天到期' : `剩 ${e.days} 天`); dateLine = `${e.type === 'open' ? '开封到期' : '保质期至'} ${fmtDate(e.date)}，<b class="${cls}">${txt}</b>`; } else dateLine = '未填写保质期';
+        if (b.noExpiry) { dateLine = '无保质期'; }
+        else if (e) { const cls = e.days < 0 ? 'bad' : (e.days <= itemWarnDays(it) ? 'soon' : ''); const txt = e.days < 0 ? `已过期 ${-e.days} 天` : (e.days === 0 ? '今天到期' : `剩 ${e.days} 天`); dateLine = `${e.type === 'open' ? '开封到期' : '保质期至'} ${fmtDate(e.date)}，<b class="${cls}">${txt}</b>`; } 
+        else dateLine = '未填写保质期';
         const lp = locPath(b.loc);
         return `<div class="batchrow"><span class="bq">${fmtInt(b.qty)}</span><div class="binfo"><div>第 ${i + 1} 批 · ${esc(it.unit)}</div><div class="bdate2">${dateLine}</div>${b.note ? `<div class="bnote2">备注：${esc(b.note)}</div>` : ''}<div class="bloc2">📍 ${lp ? esc(lp) : '未指定位置'}</div></div><button type="button" class="bdel" onclick="deleteBatch('${it.id}', '${b.id}')">删除</button><button type="button" class="bdel" onclick="editBatch('${it.id}', '${b.id}')">编辑</button></div>`;
       }).join('') : '<div class="log-empty" style="padding:18px 0">还没有批次</div>'}
@@ -1130,18 +1108,12 @@ body:has(.mask.show) header {
     openSheet(html);
   }
 
-  window.editItem = function(id) {
-    closeSheet();
-    const it = items.find(x => x.id === id);
-    if (it) openEditSheet(it);
-  };
+  window.editItem = function(id) { closeSheet(); const it = items.find(x => x.id === id); if (it) openEditSheet(it); };
 
   window.editBatch = function(itemId, batchId) {
     closeSheet();
-    const it = items.find(x => x.id === itemId);
-    if (!it) return;
-    const b = it.batches.find(x => x.id === batchId);
-    if (!b) return;
+    const it = items.find(x => x.id === itemId); if (!it) return;
+    const b = it.batches.find(x => x.id === batchId); if (!b) return;
 
     const html = `<h2>编辑批次信息</h2>
       <div class="grid2"><div class="field"><label>数量</label><input id="eb-qty" type="number" value="${b.qty}"></div>
@@ -1155,12 +1127,9 @@ body:has(.mask.show) header {
     openSheet(html, () => {
       bindLocPicker('eb-loc', () => {});
       $('eb-save').addEventListener('click', async () => {
-        b.qty = clampInt($('eb-qty').value, 0);
-        b.prodDate = $('eb-prod').value;
-        b.shelfValue = clampInt($('eb-shelf').value, 0);
-        b.shelfUnit = $('eb-unit').value;
-        b.note = $('eb-note').value.trim();
-        b.loc = readLocPicker('eb-loc');
+        b.qty = clampInt($('eb-qty').value, 0); b.prodDate = $('eb-prod').value;
+        b.shelfValue = clampInt($('eb-shelf').value, 0); b.shelfUnit = $('eb-unit').value;
+        b.note = $('eb-note').value.trim(); b.loc = readLocPicker('eb-loc');
         const ok = await saveItemToCloud(it); 
         if (ok) { closeSheet(); loadFromCloud(); }
       });
@@ -1174,6 +1143,7 @@ body:has(.mask.show) header {
     const ok = await saveItemToCloud(it); if (ok) { closeSheet(); loadFromCloud(); }
   };
 
+  /* ============ 15. 位置与分类选择器 ============ */
   function locPickerHTML(prefix, loc) {
     loc = normalizeLoc(loc);
     const opts = (list, cur) => `<option value="">— 不限 —</option>` + list.map(x => `<option value="${esc(x)}" ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('');
@@ -1191,6 +1161,7 @@ body:has(.mask.show) header {
 
   function readLocPicker(prefix) { return normalizeLoc({ room: $(`${prefix}-room`).value, area: $(`${prefix}-area`).value, shelf: $(`${prefix}-shelf`).value }); }
 
+  /* ============ 16. 流水与打印/导出 ============ */
   let logFilter = 'all'; let logKeyword = '';
   $('btnLogs').addEventListener('click', renderLogs);
 
@@ -1259,6 +1230,7 @@ body:has(.mask.show) header {
       const locs = new Set();
       const bText = it.batches.map(b => {
         if (b.loc.room) locs.add(b.loc.room);
+        if (b.noExpiry) return `${b.qty}${it.unit} — 无保质期`;
         const e = batchExpiry(b);
         let dateStr = '';
         if (e) {
@@ -1283,10 +1255,7 @@ body:has(.mask.show) header {
       html += `</tbody></table>`;
     }
     html += `</div>`;
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(html);
-    printWindow.document.close();
-    setTimeout(() => { printWindow.print(); }, 500);
+    const printWindow = window.open('', '_blank'); printWindow.document.write(html); printWindow.document.close(); setTimeout(() => { printWindow.print(); }, 500);
   });
 
   $('btnShoppingList').addEventListener('click', () => {
@@ -1321,9 +1290,8 @@ body:has(.mask.show) header {
     arr.forEach(it => {
       const locs = new Set();
       const bText = it.batches.map(b => { 
-        // 核心修复：这里改成 locPath(b.loc)，提取完整的“房间/区域/层格”
         if (b.loc.room || b.loc.area || b.loc.shelf) locs.add(locPath(b.loc)); 
-        
+        if (b.noExpiry) return `${b.qty} / 无期 / 无保质期`;
         const e = batchExpiry(b); 
         let dateStr = ''; 
         if (e) { 
@@ -1337,7 +1305,6 @@ body:has(.mask.show) header {
       }).join('<br>');
       
       const imgHtml = it.photo ? `<img src="${it.photo}" width="40" height="40">` : '无';
-      // 把集合里的完整路径用逗号连起来
       const locStr = Array.from(locs).length ? Array.from(locs).join(', ') : '未指定位置';
 
       html += `<tr><td style="text-align:center;">${imgHtml}</td><td>${esc(it.name)}</td><td>${esc(it.brand)}</td><td>${esc(it.category)}</td><td>${esc(it.spec)}</td><td style="color:blue;font-weight:bold;text-align:center;">${totalQty(it)} ${esc(it.unit)}</td><td>${locStr}</td><td>${bText}</td></tr>`;
@@ -1355,6 +1322,30 @@ body:has(.mask.show) header {
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `消耗品清单-${fmtDate(new Date())}.xls`; a.click();
   }
 
+  /* ============ 17. 批量操作与撤销 ============ */
+  function showUndo(text, cacheData) {
+    undoCache = { text: text, data: cacheData }; undoText.textContent = text; undobar.classList.add('show');
+    clearTimeout(window.undoTimer); window.undoTimer = setTimeout(() => { undobar.classList.remove('show'); undoCache = null; }, 6000);
+  }
+
+  btnUndo.addEventListener('click', async () => {
+    if (!undoCache) return; undobar.classList.remove('show');
+    if (confirm('确定撤销刚才的操作吗？')) {
+      if (undoCache.data.type === 'delete') {
+        for (const item of undoCache.data.items) {
+          const res = await db.from('items').insert(toCloudItem(item)).select().single();
+          if (res.data) {
+             const newId = res.data.id;
+             const itemLogs = undoCache.data.logs.filter(l => l.itemId === item.id);
+             for (const l of itemLogs) { await db.from('logs').insert({ item_id: newId, item_name: l.name, type: l.type, amount: l.amount, before_qty: l.before, after_qty: l.after, note: l.note, loc_path: l.locPath }); }
+          }
+        }
+        alert('已成功撤销删除！'); loadFromCloud();
+      }
+      undoCache = null;
+    }
+  });
+
   $('btnBatchOut').addEventListener('click', () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     const selItems = items.filter(it => state.selectedIds.includes(it.id));
@@ -1371,7 +1362,7 @@ body:has(.mask.show) header {
           }
         }
         if (!hasAny) return alert('请至少填写一个物品的出库数量');
-        state.selectedIds = []; state.selecting = false; closeSheet(); loadFromCloud();
+        state.selectedIds = []; state.selecting = false; closeSheet(); loadFromCloud(); showUndo('批量出库完成', null);
       });
     });
   });
@@ -1379,10 +1370,14 @@ body:has(.mask.show) header {
   $('btnBatchDel').addEventListener('click', async () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     if (!confirm(`确定要删除选中的 ${state.selectedIds.length} 件物品吗？`)) return;
+    const backItems = JSON.parse(JSON.stringify(items.filter(it => state.selectedIds.includes(it.id))));
+    const backLogs = JSON.parse(JSON.stringify(logs));
     for (const id of state.selectedIds) { await db.from('items').delete().eq('id', id); }
     state.selectedIds = []; state.selecting = false; loadFromCloud();
+    showUndo('已删除物品', { type: 'delete', items: backItems, logs: backLogs });
   });
 
+  /* ============ 18. 设置面板 ============ */
   $('btnSettings').addEventListener('click', () => {
     const html = `<h2>设置与数据</h2>
       <div class="set-row"><div><div class="sr-label">默认预警天数</div><div class="sr-sub">物品未单独设置时使用</div></div><input type="number" id="setWarnDays" min="1" step="1" value="${meta.warnDays}"></div>
@@ -1422,12 +1417,11 @@ body:has(.mask.show) header {
       $('btnDownloadTpl').addEventListener('click', () => downloadTpl());
       $('btnImportCSV').addEventListener('click', () => $('xlsInput').click());
       
-      $('btnLogout').addEventListener('click', async () => {
-        if(confirm('确定要退出登录吗？')){ await db.auth.signOut(); location.reload(); }
-      });
+      $('btnLogout').addEventListener('click', async () => { if(confirm('确定要退出登录吗？')){ await db.auth.signOut(); location.reload(); } });
     });
   });
 
+  /* ============ 19. 导入导出逻辑 ============ */
   function exportJSON() {
     if (!items.length) return alert('没有数据可导出');
     const payload = { version: 1, exportedAt: new Date().toISOString(), items, cats, logs, rooms, areas, shelves };
@@ -1504,7 +1498,6 @@ body:has(.mask.show) header {
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r[map['名称']] || !r[map['名称']].trim()) continue;
-        
         const name = r[map['名称']].trim();
         const spec = (r[map['规格']] || '').replace(/^"|"$/g, '').trim();
         const barcodeVal = (r[map['条形码']] || '').replace(/^"|"$/g, '').trim();
@@ -1518,36 +1511,23 @@ body:has(.mask.show) header {
         const batchLoc = normalizeLoc({ room: (r[map['房间']] || '').replace(/^"|"$/g, '').trim(), area: (r[map['区域']] || '').replace(/^"|"$/g, '').trim(), shelf: (r[map['层格']] || '').replace(/^"|"$/g, '').trim() });
 
         let existingItem = null;
-        if (isMerge) { 
-          // 只要名称和规格一样，就认为是同一个物品
-          existingItem = items.find(x => x.name === name && (x.spec || '') === spec); 
-        }
+        if (isMerge) { existingItem = items.find(x => x.name === name && (x.spec || '') === spec); }
 
         if (existingItem) {
            if (!existingItem.barcode && barcodeVal) existingItem.barcode = barcodeVal;
            if (batchQty > 0) {
-             // 判断批次：只要生产日期和位置一样，就累加数量
              const sameBatch = existingItem.batches.find(b => b.prodDate === rawDate && locKey(b.loc) === locKey(batchLoc));
-             if (sameBatch) { 
-               sameBatch.qty += batchQty; 
-             } else { 
-               existingItem.batches.push({ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc }); 
-             }
+             if (sameBatch) { sameBatch.qty += batchQty; }
+             else { existingItem.batches.push({ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc, noExpiry: false }); }
            }
            await saveItemToCloud(existingItem);
         } else {
-           const newBatches = batchQty > 0 ? [{ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc }] : [];
+           const newBatches = batchQty > 0 ? [{ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc, noExpiry: false }] : [];
            const data = { name: name, brand: (r[map['品牌']] || '').replace(/^"|"$/g, '').trim(), category: (r[map['分类']] || '其他').replace(/^"|"$/g, '').trim(), spec: spec, unit: (r[map['单位']] || '个').replace(/^"|"$/g, '').trim(), min: clampInt(r[map['低库存']], 0), price: Number(r[map['单价']]) || 0, barcode: barcodeVal, photo: '', batches: newBatches };
-           
            const res = await db.from('items').insert(toCloudItem(data)).select().single();
-           
            if (res.data) {
-             // 【关键修复】把刚插入云端的新物品，加到本地数组里，这样下一行读到同一物品时就能匹配上了！
              items.push(fromCloudItem(res.data));
-             
-             if (batchQty > 0) { 
-               await db.from('logs').insert({ item_id: res.data.id, item_name: name, type: 'in', amount: batchQty, before_qty: 0, after_qty: batchQty, note: '批量导入初始化', loc_path: locPath(batchLoc) }); 
-             }
+             if (batchQty > 0) { await db.from('logs').insert({ item_id: res.data.id, item_name: name, type: 'in', amount: batchQty, before_qty: 0, after_qty: batchQty, note: '批量导入初始化', loc_path: locPath(batchLoc) }); }
            }
         }
         count++;
@@ -1557,6 +1537,7 @@ body:has(.mask.show) header {
     }
   });
 
+  /* ============ 20. 管理分类与位置 ============ */
   function renderCatManager() {
     const html = `<h2>管理分类</h2><div class="sect" style="margin-top:0;padding-top:0;border-top:0">现有分类（数字为使用件数）</div><div class="catmanage" id="cat-list">${cats.map(c => { const count = items.filter(it => it.category === c).length; return `<span class="catpill">${esc(c)} <span style="color:var(--muted);font-size:11px">${count}</span><button type="button" class="x" data-delcat="${esc(c)}">x</button></span>`; }).join('') || '<span style="font-size:12px;color:var(--muted)">暂无分类</span>'}</div><div class="catadd" style="margin-top:10px"><input id="newCatInput" placeholder="输入新分类名称" maxlength="20"><button type="button" class="smallbtn" id="btnAddCat">添加</button></div><div class="actions" style="margin-top:24px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
     openSheet(html, () => {
@@ -1577,6 +1558,29 @@ body:has(.mask.show) header {
     });
   }
 
+  /* ============ 21. 扫码 ============ */
+  $('btnScan').addEventListener('click', () => {
+    const html = `<h2>扫码识别</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div class="actions" style="margin-top:20px"><button class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button></div>`;
+    openSheet(html, () => {
+      if (typeof Html5Qrcode === 'undefined') { alert('扫码库加载失败'); return; }
+      if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+        html5QrCode.stop(); closeSheet(); handleScan(text);
+      });
+    });
+  });
+
+  function handleScan(barcode) {
+    const exist = items.find(x => x.barcode === barcode);
+    if (exist) {
+      if (confirm(`已找到物品：${exist.name}\n是否直接入库？`)) openMoveSheet(exist, 'in');
+    } else {
+      openEditSheet(null);
+      setTimeout(() => { const b = $('e-barcode'); if (b) b.value = barcode; }, 300);
+    }
+  }
+
+  /* ============ 启动 ============ */
   checkSession();
 })();
 </script>

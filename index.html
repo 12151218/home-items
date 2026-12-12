@@ -407,6 +407,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   const fmtDate = (d) => d.getFullYear() + '-' + pad2(d.getMonth()+1) + '-' + pad2(d.getDate());
   const fmtDateTime = (d) => fmtDate(d) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  
   const parseDate = (s) => { 
     if (!s) return null; 
     const p = String(s).replace(/\//g, '-').split('-'); 
@@ -414,6 +415,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); 
     return isNaN(d.getTime()) ? null : d; 
   };
+  
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const addShelf = (d, val, unit) => { const x = new Date(d); if (unit === '天') x.setDate(x.getDate() + val); else if (unit === '年') x.setFullYear(x.getFullYear() + val); else x.setMonth(x.getMonth() + val); return x; };
   const dayDiff = (from, to) => { const a = new Date(from.getFullYear(), from.getMonth(), from.getDate()); const b = new Date(to.getFullYear(), to.getMonth(), to.getDate()); return Math.round((b - a) / 86400000); };
@@ -423,7 +425,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   const locFromKey = (key) => { if (!key) return { room:'', area:'', shelf:'' }; const p = key.split('|'); return { room: p[0] || '', area: p[1] || '', shelf: p[2] || '' }; };
   const normalizeLoc = (loc) => { loc = loc || {}; return { room: String(loc.room || '').trim(), area: String(loc.area || '').trim(), shelf: String(loc.shelf || '').trim() }; };
 
-  /* ============ 4. 数据模型转换 ============ */
+  /* ============ 4. 数据模型 ============ */
   function normalizeBatch(b) {
     b = b || {}; const su = b.shelfUnit; if (!['天','月','年'].includes(su)) su = '月';
     return { 
@@ -453,7 +455,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     };
   }
 
-  /* ============ 5. 云端读写逻辑 ============ */
+  /* ============ 5. 云端交互 ============ */
   async function saveConfigToCloud() {
     const configItem = {
       user_id: currentUser.id, name: '___SYS_CONFIG___', category: 'system', batches: [],
@@ -517,7 +519,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     });
   }
 
-  /* ============ 6. 登录鉴权 ============ */
+  /* ============ 6. 鉴权 ============ */
   async function checkSession() {
     const { data: { session } } = await db.auth.getSession();
     if (session) {
@@ -596,7 +598,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     }
   }
 
-  /* ============ 8. 界面渲染 ============ */
+  /* ============ 8. 渲染 ============ */
   function render() {
     renderChips(); renderList(); renderStat();
     const vs = $('viewSel');
@@ -715,8 +717,10 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       if (state.status === 'expired' && !u.expired) return false;
       if (state.status === 'expiring' && !u.soon) return false;
       if (state.status === 'empty' && !isEmpty(it)) return false;
+      
       if (state.status === 'noexpiry' && !it.batches.some(b => !b.noExpiry && (!b.prodDate || b.shelfValue === 0))) return false;
       if (state.status === 'permanent' && !it.batches.some(b => b.noExpiry)) return false;
+      
       if (state.room !== '全部' && !it.batches.some(b => b.qty>0 && b.loc.room === state.room)) return false;
       if (state.loc !== '全部' && !it.batches.some(b => b.qty>0 && locKey(b.loc) === state.loc)) return false;
       if (state.keyword) {
@@ -792,7 +796,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     </div>`;
   }
 
-  /* ============ 9. 事件绑定 ============ */
+  /* ============ 9. 全局事件 ============ */
   listEl.addEventListener('click', e => {
     const btn = e.target.closest('[data-act]'); if (!btn) return;
     const card = btn.closest('[data-id]'); if (!card) return;
@@ -819,7 +823,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   btnSelectMode.addEventListener('click', () => { state.selecting = !state.selecting; state.selectedIds = []; render(); });
   $('fab').addEventListener('click', () => openEditSheet(null));
 
-  /* ============ 10. 弹窗控制 ============ */
+  /* ============ 10. 弹窗与 UI ============ */
   function openSheet(html, bind) { 
     sheetEl.innerHTML = html; 
     maskEl.classList.add('show'); 
@@ -837,7 +841,6 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   }
   maskEl.addEventListener('click', e => { if (e.target === maskEl) closeSheet(); });
 
-  /* ============ 11. 语音输入 ============ */
   function attachMic(inputEl, btnEl) {
     if (!btnEl) return; 
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition; 
@@ -864,7 +867,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     });
   }
 
-  /* ============ 12. 物品编辑与新增 ============ */
+  /* ============ 11. 编辑物品 ============ */
   function openEditSheet(it) {
     const isEdit = !!it;
     const cur = it || { name:'', brand:'', category:'其他', spec:'', unit:'', min:1, price:'', warnDays:0, note:'', photo:'', barcode:'', pinned: false };
@@ -943,7 +946,6 @@ body.modal-open header { position: static !important; box-shadow: none !importan
           closeSheet(); 
           await loadFromCloud(); 
           
-          // 如果是新建物品，自动弹出入库界面
           if (!isEdit) {
             const newItem = items.find(x => x.name === data.name && x.spec === data.spec);
             if (newItem) {
@@ -955,7 +957,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     });
   }
 
-  /* ============ 13. 入库/出库操作 ============ */
+  /* ============ 12. 入库/出库 ============ */
   function openMoveSheet(it, type) {
     let manualOut = false; let manualPick = {};
     const sortedBatches = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
@@ -1101,7 +1103,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     });
   }
 
-  /* ============ 14. 物品详情与批次编辑 ============ */
+  /* ============ 13. 详情与批次编辑 ============ */
   function openDetailSheet(it) {
     const html = `<h2>物品详情</h2>
       <div class="movehead">${it.photo ? `<div class="mvthumb"><img src="${it.photo}"></div>` : `<div class="mvthumb">${ICONS[it.category]||'物'}</div>`}<div class="mvmeta"><div class="mvname">${esc(it.name)}</div><div class="mvsub">${esc(it.category)} ${it.spec?'· '+esc(it.spec):''}</div></div></div>
@@ -1157,7 +1159,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     const ok = await saveItemToCloud(it); if (ok) { closeSheet(); loadFromCloud(); }
   };
 
-  /* ============ 15. 位置与分类选择器 ============ */
+  /* ============ 14. 位置选择器 ============ */
   function locPickerHTML(prefix, loc) {
     loc = normalizeLoc(loc);
     const opts = (list, cur) => `<option value="">— 不限 —</option>` + list.map(x => `<option value="${esc(x)}" ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('');
@@ -1175,7 +1177,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
 
   function readLocPicker(prefix) { return normalizeLoc({ room: $(`${prefix}-room`).value, area: $(`${prefix}-area`).value, shelf: $(`${prefix}-shelf`).value }); }
 
-  /* ============ 16. 流水与打印/导出 ============ */
+  /* ============ 15. 流水与打印 ============ */
   let logFilter = 'all'; let logKeyword = '';
   $('btnLogs').addEventListener('click', renderLogs);
 
@@ -1336,7 +1338,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `消耗品清单-${fmtDate(new Date())}.xls`; a.click();
   }
 
-  /* ============ 17. 批量操作与撤销 ============ */
+  /* ============ 16. 批量操作与撤销 ============ */
   function showUndo(text, cacheData) {
     undoCache = { text: text, data: cacheData }; undoText.textContent = text; undobar.classList.add('show');
     clearTimeout(window.undoTimer); window.undoTimer = setTimeout(() => { undobar.classList.remove('show'); undoCache = null; }, 6000);
@@ -1344,37 +1346,9 @@ body.modal-open header { position: static !important; box-shadow: none !importan
 
   btnUndo.addEventListener('click', async () => {
     if (!undoCache) return; undobar.classList.remove('show');
+    
     if (confirm('确定撤销刚才的操作吗？')) {
       if (undoCache.data.type === 'delete') {
-        for (const item of undoCache.data.items) {
-          const res = await db.from('items').insert(toCloudItem(item)).select().single();
-          if (res.data) {
-             const newId = res.data.id;
-             const itemLogs = undoCache.data.logs.filter(l => l.itemId === item.id);
-             for (const l of itemLogs) { await db.from('logs').insert({ item_id: newId, item_name: l.name, type: l.type, amount: l.amount, before_qty: l.before, after_qty: l.after, note: l.note, loc_path: l.locPath }); }
-          }
-        }
-        alert('已成功撤销删除！'); loadFromCloud();
-      }
-      undoCache = null;
-    }
-  });
-  // 撤销功能核心
-  let undoCache = null;
-  function showUndo(text, cacheData) {
-    undoCache = { text: text, data: cacheData };
-    undoText.textContent = text;
-    undobar.classList.add('show');
-    clearTimeout(window.undoTimer);
-    window.undoTimer = setTimeout(() => { undobar.classList.remove('show'); undoCache = null; }, 6000);
-  }
-
-  btnUndo.addEventListener('click', async () => {
-    if (!undoCache) return;
-    undobar.classList.remove('show');
-    if (confirm('确定撤销刚才的操作吗？')) {
-      if (undoCache.data.type === 'delete') {
-        // 恢复物品
         for (const item of undoCache.data.items) {
           const res = await db.from('items').insert(toCloudItem(item)).select().single();
           if (res.data) {
@@ -1387,10 +1361,27 @@ body.modal-open header { position: static !important; box-shadow: none !importan
         }
         alert('已成功撤销删除！');
         loadFromCloud();
+      } else if (undoCache.data.type === 'out') {
+        for (const item of undoCache.data.items) {
+          const exist = items.find(x => x.id === item.id);
+          if (exist) {
+            exist.batches = item.batches;
+            await saveItemToCloud(exist);
+          }
+        }
+        alert('已成功撤销出库！库存已恢复原样。');
+        loadFromCloud();
       }
       undoCache = null;
     }
   });
+
+  $('btnBatchCancel').addEventListener('click', () => {
+    state.selecting = false;
+    state.selectedIds = [];
+    render();
+  });
+
   $('btnBatchOut').addEventListener('click', () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     const selItems = items.filter(it => state.selectedIds.includes(it.id));
@@ -1402,7 +1393,6 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       html += `<div style="margin-bottom:12px;border-bottom:1px dashed var(--line);padding-bottom:8px;">`;
       html += `<div style="font-weight:bold;font-size:14px;margin-bottom:6px;">${esc(it.name)} <span style="font-size:12px;font-weight:normal;color:var(--muted);">总计: ${totalQty(it)} ${it.unit}</span></div>`;
       
-      // 按到期时间排序批次
       const sortedB = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
       
       sortedB.forEach(b => {
@@ -1427,7 +1417,9 @@ body.modal-open header { position: static !important; box-shadow: none !importan
         let hasAny = false;
         const note = $('batchOutNote').value.trim();
         const inputs = sheetEl.querySelectorAll('.bo-qty');
-        const itemChanges = {}; // 记录每个物品的变动用于写日志
+        const itemChanges = {}; 
+
+        const backItems = items.filter(it => state.selectedIds.includes(it.id)).map(it => JSON.parse(JSON.stringify(it)));
 
         for (const inp of inputs) {
           const qty = clampInt(inp.value, 0);
@@ -1448,7 +1440,6 @@ body.modal-open header { position: static !important; box-shadow: none !importan
 
         if (!hasAny) return alert('请至少填写一个批次的出库数量');
 
-        // 保存扣减后的物品并生成流水
         for (const id in itemChanges) {
           const { item, before, outTotal } = itemChanges[id];
           item.batches = item.batches.filter(x => x.qty > 0);
@@ -1457,27 +1448,24 @@ body.modal-open header { position: static !important; box-shadow: none !importan
         }
 
         state.selectedIds = []; state.selecting = false; closeSheet(); loadFromCloud();
-        showUndo('批量出库完成', null); 
+        showUndo('批量出库完成', { type: 'out', items: backItems });
       });
     });
   });
-  // 取消批量选择
-  $('btnBatchCancel').addEventListener('click', () => {
-    state.selecting = false;
-    state.selectedIds = [];
-    render();
-  });
+
   $('btnBatchDel').addEventListener('click', async () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     if (!confirm(`确定要删除选中的 ${state.selectedIds.length} 件物品吗？`)) return;
     const backItems = JSON.parse(JSON.stringify(items.filter(it => state.selectedIds.includes(it.id))));
     const backLogs = JSON.parse(JSON.stringify(logs));
+    
     for (const id of state.selectedIds) { await db.from('items').delete().eq('id', id); }
+    
     state.selectedIds = []; state.selecting = false; loadFromCloud();
     showUndo('已删除物品', { type: 'delete', items: backItems, logs: backLogs });
   });
 
-  /* ============ 18. 设置面板 ============ */
+  /* ============ 17. 设置面板 ============ */
   $('btnSettings').addEventListener('click', () => {
     const html = `<h2>设置与数据</h2>
       <div class="set-row"><div><div class="sr-label">默认预警天数</div><div class="sr-sub">物品未单独设置时使用</div></div><input type="number" id="setWarnDays" min="1" step="1" value="${meta.warnDays}"></div>
@@ -1521,7 +1509,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     });
   });
 
-  /* ============ 19. 导入导出逻辑 ============ */
+  /* ============ 18. 导入导出 ============ */
   function exportJSON() {
     if (!items.length) return alert('没有数据可导出');
     const payload = { version: 1, exportedAt: new Date().toISOString(), items, cats, logs, rooms, areas, shelves };
@@ -1637,7 +1625,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     }
   });
 
-  /* ============ 20. 管理分类与位置 ============ */
+  /* ============ 19. 管理分类和位置 ============ */
   function renderCatManager() {
     const html = `<h2>管理分类</h2><div class="sect" style="margin-top:0;padding-top:0;border-top:0">现有分类（数字为使用件数）</div><div class="catmanage" id="cat-list">${cats.map(c => { const count = items.filter(it => it.category === c).length; return `<span class="catpill">${esc(c)} <span style="color:var(--muted);font-size:11px">${count}</span><button type="button" class="x" data-delcat="${esc(c)}">x</button></span>`; }).join('') || '<span style="font-size:12px;color:var(--muted)">暂无分类</span>'}</div><div class="catadd" style="margin-top:10px"><input id="newCatInput" placeholder="输入新分类名称" maxlength="20"><button type="button" class="smallbtn" id="btnAddCat">添加</button></div><div class="actions" style="margin-top:24px"><button class="btn primary" onclick="document.getElementById('mask').classList.remove('show')">完成</button></div>`;
     openSheet(html, () => {
@@ -1658,7 +1646,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     });
   }
 
-  /* ============ 21. 扫码 ============ */
+  /* ============ 20. 扫码 ============ */
   $('btnScan').addEventListener('click', () => {
     const html = `<h2>扫码识别</h2><div id="reader" style="width:100%;border-radius:12px;overflow:hidden;background:#000;"></div><div class="actions" style="margin-top:20px"><button class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button></div>`;
     openSheet(html, () => {

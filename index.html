@@ -628,7 +628,8 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       { k:'expiring', t:'临期', cls:'warnchip' }, 
       { k:'expired', t:'含过期', cls:'dangerchip' }, 
       { k:'empty', t:'已用完', cls:'empty' },
-      { k:'noexpiry', t:'⚠️ 缺保质期' }
+      { k:'noexpiry', t:'⚠️ 缺保质期' },
+      { k:'permanent', t:'♾️ 无保质期' }
     ];
     chipsStatus.innerHTML = statuses.map(s => `<button class="chip ${state.status===s.k?'on '+s.cls:''}" data-status="${s.k}">${s.t}</button>`).join('');
     const catList = ['全部'].concat(cats);
@@ -714,7 +715,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       if (state.status === 'expiring' && !u.soon) return false;
       if (state.status === 'empty' && !isEmpty(it)) return false;
       if (state.status === 'noexpiry' && !it.batches.some(b => !b.noExpiry && (!b.prodDate || b.shelfValue === 0))) return false;
-      
+      if (state.status === 'permanent' && !it.batches.some(b => b.noExpiry)) return false;
       if (state.room !== '全部' && !it.batches.some(b => b.qty>0 && b.loc.room === state.room)) return false;
       if (state.loc !== '全部' && !it.batches.some(b => b.qty>0 && locKey(b.loc) === state.loc)) return false;
       if (state.keyword) {
@@ -935,8 +936,20 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       $('e-save').addEventListener('click', async () => {
         const data = { name: $('e-name').value.trim(), brand: $('e-brand').value.trim(), category: $('e-cat').value, spec: $('e-spec').value.trim(), barcode: $('e-barcode').value.trim(), unit: $('e-unit').value.trim(), min: clampInt($('e-min').value, 1), price: Number($('e-price').value)||0, note: $('e-note').value.trim(), photo: curPhoto, pinned: pinned, batches: cur.batches||[] };
         if (!data.name) return alert('名称不能为空');
+        
         const success = await saveItemToCloud({ ...cur, ...data });
-        if (success) { closeSheet(); loadFromCloud(); }
+        if (success) { 
+          closeSheet(); 
+          await loadFromCloud(); 
+          
+          // 如果是新建物品，自动弹出入库界面
+          if (!isEdit) {
+            const newItem = items.find(x => x.name === data.name && x.spec === data.spec);
+            if (newItem) {
+              setTimeout(() => openMoveSheet(newItem, 'in'), 300);
+            }
+          }
+        }
       });
     });
   }
@@ -1349,20 +1362,69 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   $('btnBatchOut').addEventListener('click', () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     const selItems = items.filter(it => state.selectedIds.includes(it.id));
-    const html = `<h2>批量出库</h2><div class="preview" style="margin-top:0">已选择 <b>${selItems.length}</b> 件物品，默认按先进先出扣减。</div><div class="batchpick" style="max-height:200px;overflow-y:auto;margin-top:12px;border:1px solid var(--line);padding:8px;border-radius:10px;">${selItems.map(it => `<div class="bp-item"><b>${esc(it.name)}</b> (当前库存: ${fmtInt(totalQty(it))} ${esc(it.unit)})</div><div class="field" style="margin:4px 0 8px 0;"><input type="number" step="1" min="1" placeholder="出库数量" class="batch-out-qty" data-id="${it.id}" style="padding:6px 10px;"></div>`).join('')}</div><div class="field" style="margin-top:12px"><label>备注（可选）</label><input id="batchOutNote" placeholder="例如：日常消耗"></div><div class="actions"><button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button type="button" class="btn outbtn" id="bo-save">确认出库</button></div>`;
+    
+    let html = `<h2>批量出库</h2><div class="preview" style="margin-top:0">已选择 <b>${selItems.length}</b> 件物品，请直接填写具体批次的出库数量。</div>`;
+    html += `<div class="batchpick" style="max-height:400px;overflow-y:auto;margin-top:12px;border:1px solid var(--line);padding:8px;border-radius:10px;">`;
+    
+    selItems.forEach(it => {
+      html += `<div style="margin-bottom:12px;border-bottom:1px dashed var(--line);padding-bottom:8px;">`;
+      html += `<div style="font-weight:bold;font-size:14px;margin-bottom:6px;">${esc(it.name)} <span style="font-size:12px;font-weight:normal;color:var(--muted);">总计: ${totalQty(it)} ${it.unit}</span></div>`;
+      
+      // 按到期时间排序批次
+      const sortedB = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
+      
+      sortedB.forEach(b => {
+        const e = batchExpiry(b);
+        const dateTxt = b.noExpiry ? '无保质期' : (e ? fmtDate(e.date) : '无期');
+        const lp = locPath(b.loc);
+        html += `<div class="bp-item" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <div style="font-size:12.5px;">${dateTxt} <span style="color:var(--muted);">(${lp||'无位置'})</span></div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:12px;color:var(--muted);">剩 ${b.qty}</span>
+            <input type="number" class="bo-qty" data-id="${it.id}" data-bid="${b.id}" max="${b.qty}" min="0" placeholder="出库数" style="width:70px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:13px;">
+          </div>
+        </div>`;
+      });
+      html += `</div>`;
+    });
+    
+    html += `</div><div class="field" style="margin-top:12px"><label>备注（可选）</label><input id="batchOutNote" placeholder="例如：日常消耗"></div><div class="actions"><button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button type="button" class="btn outbtn" id="bo-save">确认出库</button></div>`;
+    
     openSheet(html, () => {
       $('bo-save').addEventListener('click', async () => {
-        let hasAny = false; const note = $('batchOutNote').value.trim(); const inputs = sheetEl.querySelectorAll('.batch-out-qty');
+        let hasAny = false;
+        const note = $('batchOutNote').value.trim();
+        const inputs = sheetEl.querySelectorAll('.bo-qty');
+        const itemChanges = {}; // 记录每个物品的变动用于写日志
+
         for (const inp of inputs) {
           const qty = clampInt(inp.value, 0);
-          if (qty > 0) { hasAny = true; const it = items.find(x => x.id === inp.dataset.id); if (!it) continue;
-            const before = totalQty(it); let remain = qty; const sortedBatches = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
-            sortedBatches.forEach(b => { if (remain <= 0) return; const take = Math.min(remain, b.qty); b.qty -= take; remain -= take; });
-            it.batches = it.batches.filter(x => x.qty > 0); await saveItemToCloud(it); await saveLogToCloud(it, 'out', qty, before, Math.max(0, before - qty), note, '');
+          if (qty > 0) {
+            hasAny = true;
+            const it = items.find(x => x.id === inp.dataset.id);
+            const b = it.batches.find(x => x.id === inp.dataset.bid);
+            if (!it || !b) continue;
+            
+            const take = Math.min(qty, b.qty);
+            if (!itemChanges[it.id]) {
+              itemChanges[it.id] = { item: it, before: totalQty(it), outTotal: 0 };
+            }
+            b.qty -= take;
+            itemChanges[it.id].outTotal += take;
           }
         }
-        if (!hasAny) return alert('请至少填写一个物品的出库数量');
-        state.selectedIds = []; state.selecting = false; closeSheet(); loadFromCloud(); showUndo('批量出库完成', null);
+
+        if (!hasAny) return alert('请至少填写一个批次的出库数量');
+
+        // 保存扣减后的物品并生成流水
+        for (const id in itemChanges) {
+          const { item, before, outTotal } = itemChanges[id];
+          item.batches = item.batches.filter(x => x.qty > 0);
+          await saveItemToCloud(item);
+          await saveLogToCloud(item, 'out', outTotal, before, Math.max(0, before - outTotal), note, '');
+        }
+
+        state.selectedIds = []; state.selecting = false; closeSheet(); loadFromCloud();
       });
     });
   });

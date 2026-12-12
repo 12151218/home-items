@@ -336,8 +336,9 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   <button class="fab" id="fab" aria-label="添加">+</button>
 
   <div class="bottombar" id="bottombar">
+    <button type="button" class="btn ghost" id="btnBatchCancel">取消</button>
     <button type="button" class="btn ghost" id="btnBatchOut">批量出库</button>
-    <button type="button" class="btn danger" id="btnBatchDel">删除</button>
+    <button type="button" class="btn danger" id="btnBatchDel" style="flex:1; padding:13px; border-radius:13px;">删除</button>
   </div>
 
   <div class="undobar" id="undobar">
@@ -1358,7 +1359,38 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       undoCache = null;
     }
   });
+  // 撤销功能核心
+  let undoCache = null;
+  function showUndo(text, cacheData) {
+    undoCache = { text: text, data: cacheData };
+    undoText.textContent = text;
+    undobar.classList.add('show');
+    clearTimeout(window.undoTimer);
+    window.undoTimer = setTimeout(() => { undobar.classList.remove('show'); undoCache = null; }, 6000);
+  }
 
+  btnUndo.addEventListener('click', async () => {
+    if (!undoCache) return;
+    undobar.classList.remove('show');
+    if (confirm('确定撤销刚才的操作吗？')) {
+      if (undoCache.data.type === 'delete') {
+        // 恢复物品
+        for (const item of undoCache.data.items) {
+          const res = await db.from('items').insert(toCloudItem(item)).select().single();
+          if (res.data) {
+             const newId = res.data.id;
+             const itemLogs = undoCache.data.logs.filter(l => l.itemId === item.id);
+             for (const l of itemLogs) {
+               await db.from('logs').insert({ item_id: newId, item_name: l.name, type: l.type, amount: l.amount, before_qty: l.before, after_qty: l.after, note: l.note, loc_path: l.locPath });
+             }
+          }
+        }
+        alert('已成功撤销删除！');
+        loadFromCloud();
+      }
+      undoCache = null;
+    }
+  });
   $('btnBatchOut').addEventListener('click', () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     const selItems = items.filter(it => state.selectedIds.includes(it.id));
@@ -1425,10 +1457,16 @@ body.modal-open header { position: static !important; box-shadow: none !importan
         }
 
         state.selectedIds = []; state.selecting = false; closeSheet(); loadFromCloud();
+        showUndo('批量出库完成', null); 
       });
     });
   });
-
+  // 取消批量选择
+  $('btnBatchCancel').addEventListener('click', () => {
+    state.selecting = false;
+    state.selectedIds = [];
+    render();
+  });
   $('btnBatchDel').addEventListener('click', async () => {
     if (!state.selectedIds.length) return alert('请先选择物品');
     if (!confirm(`确定要删除选中的 ${state.selectedIds.length} 件物品吗？`)) return;

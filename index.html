@@ -426,12 +426,13 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   const normalizeLoc = (loc) => { loc = loc || {}; return { room: String(loc.room || '').trim(), area: String(loc.area || '').trim(), shelf: String(loc.shelf || '').trim() }; };
 
   /* ============ 4. 数据模型 ============ */
-  function normalizeBatch(b) {
+    function normalizeBatch(b) {
     b = b || {}; const su = b.shelfUnit; if (!['天','月','年'].includes(su)) su = '月';
     return { 
       id: b.id || uid(), qty: clampInt(b.qty, 0), prodDate: String(b.prodDate || ''), 
       shelfValue: clampInt(b.shelfValue, 0), shelfUnit: su, openDate: String(b.openDate || ''), 
       openShelfDays: clampInt(b.openShelfDays, 0), note: String(b.note || ''), loc: normalizeLoc(b.loc),
+      expiryDate: String(b.expiryDate || ''),
       noExpiry: !!b.noExpiry 
     };
   }
@@ -558,11 +559,19 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   function isLow(it) { return totalQty(it) <= Number(it.min || 0); }
   function isEmpty(it) { return totalQty(it) === 0; }
 
-  function batchExpiry(b) {
+function batchExpiry(b) {
     if (b.noExpiry) return null;
     let best = null;
+    // 1. 直接填写的到期日期优先作为候选
+    const direct = parseDate(b.expiryDate);
+    if (direct) best = { date: direct, type: 'direct' };
+    // 2. 生产日期 + 保质期
     const prod = parseDate(b.prodDate);
-    if (prod && b.shelfValue > 0) best = { date: addShelf(prod, b.shelfValue, b.shelfUnit), type: 'shelf' };
+    if (prod && b.shelfValue > 0) {
+      const d = addShelf(prod, b.shelfValue, b.shelfUnit);
+      if (!best || d.getTime() < best.date.getTime()) best = { date: d, type: 'shelf' };
+    }
+    // 3. 开封日期 + 开封后可用天数
     const od = parseDate(b.openDate);
     if (od && b.openShelfDays > 0) {
       const oe = addDays(od, b.openShelfDays);
@@ -718,7 +727,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       if (state.status === 'expiring' && !u.soon) return false;
       if (state.status === 'empty' && !isEmpty(it)) return false;
       
-      if (state.status === 'noexpiry' && !it.batches.some(b => !b.noExpiry && (!b.prodDate || b.shelfValue === 0))) return false;
+      if (state.status === 'noexpiry' && !it.batches.some(b => !b.noExpiry && !b.expiryDate && (!b.prodDate || b.shelfValue === 0))) return false;
       if (state.status === 'permanent' && !it.batches.some(b => b.noExpiry)) return false;
       
       if (state.room !== '全部' && !it.batches.some(b => b.qty>0 && b.loc.room === state.room)) return false;
@@ -737,7 +746,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     const thumb = it.photo ? `<div class="thumb"><img src="${it.photo}"></div>` : `<div class="thumb">${ICONS[it.category]||'物'}</div>`;
     const sel = state.selecting ? `<div class="selectbox ${isSel?'on':''}" data-act="toggle-select" data-id="${it.id}"></div>` : '';
 
-    const hasNoExpiry = it.batches.some(b => !b.noExpiry && (!b.prodDate || b.shelfValue === 0));
+    const hasNoExpiry = it.batches.some(b => !b.noExpiry && !b.expiryDate && (!b.prodDate || b.shelfValue === 0));
     const borderStyle = hasNoExpiry ? 'border-left-color: #8b5cf6;' : '';
 
     let tagsHtml = `<span class="tag cat">${esc(it.category)}</span>`;
@@ -749,7 +758,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     if (it.batches.length) {
       batchHtml = '<div class="batchlist">' + it.batches.map(b => {
         const e = batchExpiry(b);
-        const missingExpiry = (!b.noExpiry && (!b.prodDate || b.shelfValue === 0));
+        const missingExpiry = (!b.noExpiry && !b.expiryDate && (!b.prodDate || b.shelfValue === 0));
         let dateTxt, cls = '';
         if (b.noExpiry) { dateTxt = '无保质期'; }
         else if (e) {
@@ -761,7 +770,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
         
         const lp = locPath(b.loc);
         const bgStyle = missingExpiry ? 'background: rgba(139, 92, 246, 0.1); padding: 4px 6px; border-radius: 6px;' : '';
-        const dateDisplay = missingExpiry ? `<span style="color:#8b5cf6;font-weight:bold;">缺日期 ⚠️</span>` : (b.noExpiry ? `<span style="color:var(--muted);">无保质期</span>` : `${e ? fmtDate(e.date) : ''} ${dateTxt}`);
+        const dateDisplay = missingExpiry ? `<span style="color:#8b5cf6;font-weight:bold;">缺日期 ⚠️</span>` : (b.noExpiry ? `<span style="color:var(--muted);">无保质期</span>` : `${e ? ((e.type === 'direct' ? '到期 ' : '') + fmtDate(e.date)) : ''} ${dateTxt}`);
 
         return `<div class="batchitem" style="${bgStyle}">
           <span class="bqty">${fmtInt(b.qty)}</span><span class="bunit">${esc(it.unit)}</span>
@@ -785,7 +794,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     const thumb = it.photo ? `<div class="cthumb"><img src="${it.photo}"></div>` : `<div class="cthumb">${ICONS[it.category]||'物'}</div>`;
     const sel = state.selecting ? `<div class="selectbox ${isSel?'on':''}" data-act="toggle-select" data-id="${it.id}" style="margin-right:0"></div>` : '';
     
-    const hasNoExpiry = it.batches.some(b => !b.noExpiry && (!b.prodDate || b.shelfValue === 0));
+        const hasNoExpiry = it.batches.some(b => !b.noExpiry && !b.expiryDate && (!b.prodDate || b.shelfValue === 0));
     const borderStyle = hasNoExpiry ? 'border-left-color: #8b5cf6;' : '';
 
     return `<div class="crow ${u.expired?'expired':(u.soon?'low':'')}" data-id="${it.id}" style="${borderStyle}">
@@ -960,6 +969,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   /* ============ 12. 入库/出库 ============ */
   function openMoveSheet(it, type) {
     let manualOut = false; let manualPick = {};
+    let dateMode = 'prod'; // 'prod' = 生产日期+保质期, 'direct' = 直接填到期日
     const sortedBatches = it.batches.slice().sort((a, b) => { const ea = batchExpiry(a), eb = batchExpiry(b); return (ea ? ea.date.getTime() : Infinity) - (eb ? eb.date.getTime() : Infinity); });
     const thumb = it.photo ? `<div class="mvthumb"><img src="${it.photo}"></div>` : `<div class="mvthumb">${ICONS[it.category]||'物'}</div>`;
     
@@ -975,9 +985,18 @@ body.modal-open header { position: static !important; box-shadow: none !importan
             此物品无保质期（如日用品、说明书）
           </label>
         </div>
-        <div class="grid2" id="m-date-area"><div class="field"><label>生产日期</label><input id="m-prod" type="date"></div><div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" placeholder="数值"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div></div>
-        <div class="quick" style="margin-top:-4px;margin-bottom:10px">
-          <button type="button" data-q="90">3个月</button><button type="button" data-q="180">6个月</button><button type="button" data-q="270">9个月</button><button type="button" data-q="365">1年</button><button type="button" data-q="730">2年</button><button type="button" data-q="1095">3年</button>
+        <div class="seg" id="m-date-mode" style="margin-bottom:10px;">
+          <button type="button" class="on in" data-dmode="prod">按生产日期+保质期</button>
+          <button type="button" data-dmode="direct">直接填到期日</button>
+        </div>
+        <div id="m-area-prod">
+          <div class="grid2"><div class="field"><label>生产日期</label><input id="m-prod" type="date"></div><div class="field"><label>保质期</label><div class="inline"><input id="m-shelf" type="number" min="0" placeholder="数值"><select id="m-shelfUnit"><option value="天">天</option><option value="月" selected>月</option><option value="年">年</option></select></div></div></div>
+          <div class="quick" style="margin-top:-4px;margin-bottom:10px">
+            <button type="button" data-sq="90">3个月</button><button type="button" data-sq="180">6个月</button><button type="button" data-sq="270">9个月</button><button type="button" data-sq="365">1年</button><button type="button" data-sq="730">2年</button><button type="button" data-sq="1095">3年</button>
+          </div>
+        </div>
+        <div id="m-area-direct" style="display:none;">
+          <div class="field"><label>到期日期（直接按包装上的到期日填）</label><input id="m-expiry" type="date"></div>
         </div>
         <div class="grid2"><div class="field"><label>开封日期</label><input id="m-open" type="date"></div><div class="field"><label>开封后可用（天）</label><input id="m-openShelf" type="number" min="0" placeholder="可选"></div></div>
         <div class="field"><label>批次备注（可选）</label><input id="m-bnote" placeholder="例如：超市买的"></div>
@@ -996,16 +1015,31 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       const amtEl = $('m-amount');
       if (type === 'in') { 
         bindLocPicker('m-loc', () => {}); 
-        document.querySelectorAll('[data-q]').forEach(btn => {
+        document.querySelectorAll('[data-sq]').forEach(btn => {
           btn.addEventListener('click', () => {
-            let val = parseInt(btn.dataset.q);
+            let val = parseInt(btn.dataset.sq);
             if (val === 90 || val === 180 || val === 270) { $('m-shelf').value = (val/30); $('m-shelfUnit').value = '月'; }
             else { $('m-shelf').value = (val/365); $('m-shelfUnit').value = '年'; }
           });
         });
+        // 切换日期录入模式
+        sheetEl.querySelectorAll('[data-dmode]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            dateMode = btn.dataset.dmode;
+            sheetEl.querySelectorAll('[data-dmode]').forEach(x => {
+              x.classList.toggle('on', x === btn);
+              x.classList.toggle('in', x === btn && dateMode === 'prod');
+            });
+            $('m-area-prod').style.display = dateMode === 'prod' ? 'block' : 'none';
+            $('m-area-direct').style.display = dateMode === 'direct' ? 'block' : 'none';
+          });
+        });
         if ($('m-noExpiry')) {
           $('m-noExpiry').addEventListener('change', function() {
-            $('m-date-area').style.display = this.checked ? 'none' : 'grid';
+            const hideDate = this.checked;
+            $('m-date-mode').style.display = hideDate ? 'none' : 'grid';
+            $('m-area-prod').style.display = (!hideDate && dateMode === 'prod') ? 'block' : 'none';
+            $('m-area-direct').style.display = (!hideDate && dateMode === 'direct') ? 'block' : 'none';
           });
         }
       }
@@ -1073,11 +1107,21 @@ body.modal-open header { position: static !important; box-shadow: none !importan
           if (loc.area && !areas.includes(loc.area)) areas.push(loc.area);
           if (loc.shelf && !shelves.includes(loc.shelf)) shelves.push(loc.shelf);
           const isNoExpiry = $('m-noExpiry') && $('m-noExpiry').checked;
+          let prodDateVal = '', shelfVal = 0, expiryDateVal = '';
+          if (!isNoExpiry) {
+            if (dateMode === 'direct') {
+              expiryDateVal = $('m-expiry').value;
+            } else {
+              prodDateVal = $('m-prod').value;
+              shelfVal = clampInt($('m-shelf').value, 0);
+            }
+          }
           it.batches.push(normalizeBatch({ 
             qty: a, 
-            prodDate: isNoExpiry ? '' : $('m-prod').value, 
-            shelfValue: isNoExpiry ? 0 : clampInt($('m-shelf').value, 0), 
+            prodDate: prodDateVal, 
+            shelfValue: shelfVal, 
             shelfUnit: $('m-shelfUnit').value, 
+            expiryDate: expiryDateVal,
             openDate: $('m-open').value, 
             openShelfDays: clampInt($('m-openShelf').value, 0), 
             note: $('m-bnote').value.trim(), 
@@ -1112,7 +1156,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       ${it.batches.length ? it.batches.map((b, i) => {
         const e = batchExpiry(b); let dateLine;
         if (b.noExpiry) { dateLine = '无保质期'; }
-        else if (e) { const cls = e.days < 0 ? 'bad' : (e.days <= itemWarnDays(it) ? 'soon' : ''); const txt = e.days < 0 ? `已过期 ${-e.days} 天` : (e.days === 0 ? '今天到期' : `剩 ${e.days} 天`); dateLine = `${e.type === 'open' ? '开封到期' : '保质期至'} ${fmtDate(e.date)}，<b class="${cls}">${txt}</b>`; } 
+        else if (e) { const cls = e.days < 0 ? 'bad' : (e.days <= itemWarnDays(it) ? 'soon' : ''); const txt = e.days < 0 ? `已过期 ${-e.days} 天` : (e.days === 0 ? '今天到期' : `剩 ${e.days} 天`); const label = e.type === 'direct' ? '到期日' : (e.type === 'open' ? '开封到期' : '保质期至'); dateLine = `${label} ${fmtDate(e.date)}，<b class="${cls}">${txt}</b>`; } 
         else dateLine = '未填写保质期';
         const lp = locPath(b.loc);
         return `<div class="batchrow"><span class="bq">${fmtInt(b.qty)}</span><div class="binfo"><div>第 ${i + 1} 批 · ${esc(it.unit)}</div><div class="bdate2">${dateLine}</div>${b.note ? `<div class="bnote2">备注：${esc(b.note)}</div>` : ''}<div class="bloc2">📍 ${lp ? esc(lp) : '未指定位置'}</div></div><button type="button" class="bdel" onclick="deleteBatch('${it.id}', '${b.id}')">删除</button><button type="button" class="bdel" onclick="editBatch('${it.id}', '${b.id}')">编辑</button></div>`;
@@ -1132,10 +1176,17 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     const b = it.batches.find(x => x.id === batchId); if (!b) return;
 
     const html = `<h2>编辑批次信息</h2>
+      <div class="set-row" style="padding:6px 0 10px; border-bottom:none; justify-content:flex-start; gap:10px;">
+        <label style="display:flex; align-items:center; gap:6px; font-size:14px; color:var(--text); cursor:pointer;">
+          <input type="checkbox" id="eb-noExpiry" ${b.noExpiry ? 'checked' : ''} style="width:auto; margin:0; transform:scale(1.2);">
+          此批次无保质期
+        </label>
+      </div>
       <div class="grid2"><div class="field"><label>数量</label><input id="eb-qty" type="number" value="${b.qty}"></div>
-      <div class="field"><label>生产日期</label><input id="eb-prod" type="date" value="${b.prodDate}"></div></div>
-      <div class="grid2"><div class="field"><label>保质期</label><input id="eb-shelf" type="number" value="${b.shelfValue}"></div>
-      <div class="field"><label>单位</label><select id="eb-unit"><option value="天" ${b.shelfUnit==='天'?'selected':''}>天</option><option value="月" ${b.shelfUnit==='月'?'selected':''}>月</option><option value="年" ${b.shelfUnit==='年'?'selected':''}>年</option></select></div></div>
+      <div class="field"><label>直接到期日期（可选）</label><input id="eb-expiry" type="date" value="${esc(b.expiryDate||'')}"></div></div>
+      <div class="grid2"><div class="field"><label>生产日期</label><input id="eb-prod" type="date" value="${esc(b.prodDate||'')}"></div>
+      <div class="field"><label>保质期</label><input id="eb-shelf" type="number" value="${b.shelfValue}"></div></div>
+      <div class="field"><label>保质期单位</label><select id="eb-unit"><option value="天" ${b.shelfUnit==='天'?'selected':''}>天</option><option value="月" ${b.shelfUnit==='月'?'selected':''}>月</option><option value="年" ${b.shelfUnit==='年'?'selected':''}>年</option></select></div>
       <div class="field"><label>批次备注</label><input id="eb-note" value="${esc(b.note)}"></div>
       <div class="field"><label>存放位置</label>${locPickerHTML('eb-loc', b.loc)}</div>
       <div class="actions"><button type="button" class="btn ghost" onclick="document.getElementById('mask').classList.remove('show')">取消</button><button type="button" class="btn primary" id="eb-save">保存</button></div>`;
@@ -1143,9 +1194,15 @@ body.modal-open header { position: static !important; box-shadow: none !importan
     openSheet(html, () => {
       bindLocPicker('eb-loc', () => {});
       $('eb-save').addEventListener('click', async () => {
-        b.qty = clampInt($('eb-qty').value, 0); b.prodDate = $('eb-prod').value;
-        b.shelfValue = clampInt($('eb-shelf').value, 0); b.shelfUnit = $('eb-unit').value;
-        b.note = $('eb-note').value.trim(); b.loc = readLocPicker('eb-loc');
+        const isNo = $('eb-noExpiry').checked;
+        b.qty = clampInt($('eb-qty').value, 0);
+        b.noExpiry = isNo;
+        b.expiryDate = isNo ? '' : $('eb-expiry').value;
+        b.prodDate = isNo ? '' : $('eb-prod').value;
+        b.shelfValue = isNo ? 0 : clampInt($('eb-shelf').value, 0);
+        b.shelfUnit = $('eb-unit').value;
+        b.note = $('eb-note').value.trim();
+        b.loc = readLocPicker('eb-loc');
         const ok = await saveItemToCloud(it); 
         if (ok) { closeSheet(); loadFromCloud(); }
       });
@@ -1553,7 +1610,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
   });
 
   function downloadTpl() {
-    const csv = '\ufeff名称,品牌,分类,规格,单位,低库存,单价,条形码,数量,生产日期,保质期,保质期单位,房间,区域,层格\n抽纸,维达,纸品,120抽/包,包,5,12.5,690123456789,10,2024-01-01,12,月,储物间,货架,第一层\n';
+    const csv = '\ufeff名称,品牌,分类,规格,单位,低库存,单价,条形码,数量,生产日期,保质期,保质期单位,到期日期,是否无保质期,房间,区域,层格\n抽纸,维达,纸品,120抽/包,包,5,12.5,690123456789,10,2024-01-01,12,月,,否,储物间,货架,第一层\n洗发水,海飞丝,洗护,400ml,瓶,2,35.9,,2,,,,2027-06-30,否,卫生间,洗漱台,第一层\n毛巾,洁丽雅,衣物家居,纯棉,条,2,15,,5,,,,,是,卫生间,挂杆,\n';
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = '导入模板.csv'; a.click();
   }
@@ -1577,7 +1634,7 @@ body.modal-open header { position: static !important; box-shadow: none !importan
       if (rows.length < 2) return alert('文件为空或格式不对');
       const headers = rows[0].map(h => h.replace(/[\s\uFEFF\xA0]/g, '').trim());
       const map = {};
-      ['名称','品牌','分类','规格','单位','低库存','单价','条形码','数量','生产日期','保质期','保质期单位','房间','区域','层格'].forEach(h => { map[h] = headers.indexOf(h); });
+      ['名称','品牌','分类','规格','单位','低库存','单价','条形码','数量','生产日期','保质期','保质期单位','到期日期','是否无保质期','房间','区域','层格'].forEach(h => { map[h] = headers.indexOf(h); });
       if (map['名称'] === -1) return alert(`无法识别表头。请确保第一行包含“名称”列。`);
       
       const isMerge = confirm('点击“确定”将【合并】同名物品的库存，点击“取消”将全部作为【新物品】录入。');
@@ -1593,10 +1650,27 @@ body.modal-open header { position: static !important; box-shadow: none !importan
         let rawDate = (r[map['生产日期']] || '').replace(/^"|"$/g, '').trim();
         if (rawDate) { const p = rawDate.split(/[-/]/); if (p.length === 3) rawDate = `${p[0]}-${p[1].padStart(2,'0')}-${p[2].padStart(2,'0')}`; }
         
+        let rawExpiry = (map['到期日期'] !== -1 && r[map['到期日期']]) ? r[map['到期日期']].replace(/^"|"$/g, '').trim() : '';
+        if (rawExpiry) { const p = rawExpiry.split(/[-/]/); if (p.length === 3) rawExpiry = `${p[0]}-${p[1].padStart(2,'0')}-${p[2].padStart(2,'0')}`; }
+
+        const rawNoExp = (map['是否无保质期'] !== -1 && r[map['是否无保质期']]) ? r[map['是否无保质期']].replace(/^"|"$/g, '').trim().toLowerCase() : '';
+        const isNoExpiry = ['是','无','true','1','yes','y','无保质期','永久'].includes(rawNoExp);
+
         const batchQty = clampInt(r[map['数量']], 0);
         const batchShelfValue = clampInt(r[map['保质期']], 0);
         const batchShelfUnit = (r[map['保质期单位']] || '月').replace(/^"|"$/g, '').trim();
         const batchLoc = normalizeLoc({ room: (r[map['房间']] || '').replace(/^"|"$/g, '').trim(), area: (r[map['区域']] || '').replace(/^"|"$/g, '').trim(), shelf: (r[map['层格']] || '').replace(/^"|"$/g, '').trim() });
+
+        const batchData = {
+          id: uid(),
+          qty: batchQty,
+          prodDate: isNoExpiry ? '' : rawDate,
+          shelfValue: isNoExpiry ? 0 : batchShelfValue,
+          shelfUnit: batchShelfUnit,
+          expiryDate: isNoExpiry ? '' : rawExpiry,
+          openDate: '', openShelfDays: 0, note: '', loc: batchLoc,
+          noExpiry: isNoExpiry
+        };
 
         let existingItem = null;
         if (isMerge) { existingItem = items.find(x => x.name === name && (x.spec || '') === spec); }
@@ -1604,13 +1678,18 @@ body.modal-open header { position: static !important; box-shadow: none !importan
         if (existingItem) {
            if (!existingItem.barcode && barcodeVal) existingItem.barcode = barcodeVal;
            if (batchQty > 0) {
-             const sameBatch = existingItem.batches.find(b => b.prodDate === rawDate && locKey(b.loc) === locKey(batchLoc));
+             const sameBatch = existingItem.batches.find(b => 
+               !!b.noExpiry === isNoExpiry &&
+               (b.expiryDate || '') === (batchData.expiryDate || '') &&
+               (b.prodDate || '') === (batchData.prodDate || '') &&
+               locKey(b.loc) === locKey(batchLoc)
+             );
              if (sameBatch) { sameBatch.qty += batchQty; }
-             else { existingItem.batches.push({ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc, noExpiry: false }); }
+             else { existingItem.batches.push(batchData); }
            }
            await saveItemToCloud(existingItem);
         } else {
-           const newBatches = batchQty > 0 ? [{ id: uid(), qty: batchQty, prodDate: rawDate, shelfValue: batchShelfValue, shelfUnit: batchShelfUnit, openDate: '', openShelfDays: 0, note: '', loc: batchLoc, noExpiry: false }] : [];
+           const newBatches = batchQty > 0 ? [batchData] : [];
            const data = { name: name, brand: (r[map['品牌']] || '').replace(/^"|"$/g, '').trim(), category: (r[map['分类']] || '其他').replace(/^"|"$/g, '').trim(), spec: spec, unit: (r[map['单位']] || '个').replace(/^"|"$/g, '').trim(), min: clampInt(r[map['低库存']], 0), price: Number(r[map['单价']]) || 0, barcode: barcodeVal, photo: '', batches: newBatches };
            const res = await db.from('items').insert(toCloudItem(data)).select().single();
            if (res.data) {
